@@ -1,0 +1,18 @@
+# Ce qui n'entre jamais dans l'image : lourd, local ou secret
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.git/
+dist/
+build/
+*.egg-info/
+tests/
+
+# Les données, le modèle, le secret, MLflow et DVC
+data/
+models/
+.env
+mlflow.db
+mlruns/
+.dvc/
