@@ -1,0 +1,38 @@
+artifact_path: file:C:/Users/hp/Desktop/WORKDIR/IntAPP/Projet/TP/TP5/TP5/mlruns/1/models/m-fcd15b2b4ed945138a6079739495fcf0/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.skops
+    predict_fn: predict
+    python_version: 3.14.3
+  sklearn:
+    code: null
+    pickled_model: model.skops
+    serialization_format: skops
+    sklearn_version: 1.8.0
+    skops_trusted_types:
+    - sklearn.tree._tree.Tree
+is_signature_from_type_hint: false
+mlflow_version: 3.18.0
+model_id: m-fcd15b2b4ed945138a6079739495fcf0
+model_size_bytes: 26840
+model_uuid: m-fcd15b2b4ed945138a6079739495fcf0
+prompts: null
+run_id: 96f3f0690195431282f465d78fcb1842
+saved_input_example_info:
+  artifact_path: input_example.json
+  pandas_orient: split
+  serving_input_path: serving_input_example.json
+  type: dataframe
+signature:
+  inputs: '[{"type": "double", "name": "temperature_c", "required": true}, {"type":
+    "double", "name": "vibration_mm_s", "required": true}, {"type": "double", "name":
+    "load_pct", "required": true}, {"type": "double", "name": "runtime_hours", "required":
+    true}]'
+  outputs: '[{"type": "long", "required": true}]'
+  params: null
+type_hint_from_example: false
+utc_time_created: '2026-11-18 15:56:45.869280'
