@@ -21,8 +21,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: TP/TP7/requirements.txt
-
+          cache-dependency-path: Projet/TP/Session9/TP7/requirements.txt
       - run: python -m pip install -r requirements.txt
       - run: python -m pip install -e .
       - run: ruff check maintai tests ui
@@ -30,12 +29,12 @@ jobs:
       - run: python -m maintai.train
       - run: python -m pytest
 
-      - uses: actions/upload-artifact@v6
+            - uses: actions/upload-artifact@v6
         with:
           name: maintai-modele
           path: |
-            TP/TP7/models/
-            TP/TP7/data/sensors.csv
+            Projet/TP/Session9/TP7/models/
+            Projet/TP/Session9/TP7/data/sensors.csv
 
   image:
     needs: test
