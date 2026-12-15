@@ -228,7 +228,7 @@ Non — c'est la réponse sur la durée de vie d'une batterie (§2) : la source 
 
 Branche, commits, lien de la pull request, état de la CI (verte ?) :
 
-Branche `tp9` (dans `Projet/TP/TP9`, adapté au dépôt personnel). Commits principaux : `8a8f2af` « TP9 : starter », `00da32f` « TP9 sprints 1-2… », puis le commit sprint 3 / sections 3-5-7 du présent compte rendu. Pull request : **#6 — https://github.com/FukkaTsu00/IntAPP/pull/6** (`tp9 → main`, ouverte, sans conflits annoncés). CI : 102 tests passés en local ; état GitHub à confirmer vert après le push du sprint 3. Fusion de la PR puis `git tag tp9` : étapes finales de la séance (après l'ADR 008). Note : 4 commits « Add files via upload » d'un coéquipier (starter TP9 sous son dossier TP8) sont aussi présents sur la branche distante et ont été intégrés par merge avant le push du sprint 3.
+Branche `tp9` (dans `Projet/TP/TP9`, adapté au dépôt personnel), fusionnée sur `main`. Pull request **#6 — https://github.com/FukkaTsu00/IntAPP/pull/6** (`tp9 → main`) : **verte** (checks `test` et `image` au vert sur le commit `6e4dc79` ; 102 tests passent en local comme sur GitHub), puis fusionnée. Commits principaux : `8a8f2af` starter, `00da32f` sprints 1-2, `a494fd6` sprint 3 + ADR 008 + sections 3-9 du présent compte rendu, merge des 4 uploads coéquipiers (`dce1234`), `6e4dc79` dossier personnel `Alaaeddine_BAKKAR/`, merge final sur `main`. Tag **`tp9`** posé sur l'état final de `main` contenant cette section et poussé. `git status` au rendu : ni `.venv`, ni `.env`, ni `index/` (le dossier local non tracké `Projet/TP/TP8/TP8/` a été laissé de côté volontairement).
 
 
 ## 9. Ce qui reste flou
