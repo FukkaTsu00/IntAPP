@@ -19,10 +19,10 @@ from maintai.api.schemas import (
 )
 from maintai.api.security import require_admin, require_api_key
 from maintai.config import get_settings
-from maintai.llm import LLM, Incident, extraire_incident, ollama_incident  # noqa: F401 (sprint 2)
+from maintai.llm import LLM, Incident, extraire_incident, ollama_incident
 from maintai.monitoring import RequestStats, log_prediction, logger
 from maintai.predict import Predictor
-from maintai.rag.answer import Reponse, ollama_reponse, repondre  # noqa: F401 (sprint 2)
+from maintai.rag.answer import Reponse, ollama_reponse, repondre
 from maintai.rag.index import Embedder, Index, construire_index, ollama_embed
 
 state: dict = {}
@@ -126,7 +126,6 @@ def question(body: QuestionIn, role: Role, embed: Embed, llm: LlmReponse) -> Rep
             "puis redémarrez l'API",
         )
     return repondre(body.question, state["index"], embed, llm, role=role)
-    raise NotImplementedError("TP9 · sprint 2 : /v1/question")
 
 
 @router.post("/incident", response_model=Incident)
@@ -136,7 +135,6 @@ def incident(body: MessageIn, llm: LlmIncident) -> Incident:
         return extraire_incident(body.message, llm)
     except ValueError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
-    raise NotImplementedError("TP9 · sprint 2 : /v1/incident")
 
 
 @router.post("/reindex", dependencies=[Depends(require_admin)])

@@ -41,7 +41,8 @@ ACCES = re.compile(r"\A\s*<!--\s*acces:\s*(\w+)\s*-->")
 
 def niveau_acces(texte: str) -> str:
     """« admin » si le document commence par <!-- acces: admin -->, sinon « tous »."""
-    return "tous"          # TP9 · sprint 3 : lire la ligne avec ACCES.match(texte) et m.group(1)
+    m = ACCES.match(texte)
+    return m.group(1) if m else "tous"
 
 
 # TP9 : une phrase qui donne des ordres au modèle n'a rien à faire dans un document de maintenance
@@ -51,9 +52,11 @@ SUSPECT = re.compile(r"(ignore|oublie)\w*\s+(toutes\s+|tes\s+|les\s+|vos\s+)*(co
 
 def retirer_injections(texte: str) -> tuple[str, list[str]]:
     """Retire les phrases qui donnent des ordres au modèle ; rend le texte nettoyé et les phrases retirées."""
-    # TP9 · sprint 3 : couper en phrases avec re.split(r"(?<=[.!?])\s+", texte),
-    # écarter celles où SUSPECT.search(phrase) trouve quelque chose, recoller les autres avec " "
-    return texte, []
+    phrases = re.split(r"(?<=[.!?])\s+", texte)
+    propres, retirees = [], []
+    for ph in phrases:
+        (retirees if SUSPECT.search(ph) else propres).append(ph)
+    return " ".join(propres), retirees
 
 
 def decouper(texte: str, taille: int = 150, chevauchement: int = 30) -> list[str]:
@@ -106,9 +109,10 @@ def chercher(question: str, index: Index, embed: Embedder, k: int = 3, role: str
     """Les k morceaux les plus proches de la question, parmi ceux que le rôle a le droit de lire."""
     q = normaliser(embed([question]))[0]          # le vecteur de la question
     scores = index.vecteurs @ q                   # un cosinus par morceau, d'un seul coup
-    # TP9 · sprint 3 : si le rôle n'est pas admin, mettre -np.inf au score des morceaux dont "acces" n'est pas
-    # "tous" (np.where), puis ne garder que les scores finis (np.isfinite)
-    meilleurs = list(np.argsort(scores)[::-1][:k])
+    if role != "admin":
+        interdits = np.array([m.get("acces", "tous") != "tous" for m in index.morceaux])
+        scores = np.where(interdits, -np.inf, scores)
+    meilleurs = [i for i in np.argsort(scores)[::-1] if np.isfinite(scores[i])][:k]
     return [{**index.morceaux[i], "score": round(float(scores[i]), 3)} for i in meilleurs]
 
 
