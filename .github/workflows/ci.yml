@@ -13,7 +13,7 @@ on:
 
 defaults:
   run:
-    working-directory: TP/TP9          # le projet est dans ce dossier du dépôt
+    working-directory: Projet/TP/TP9          # le projet est dans ce dossier du dépôt
 
 jobs:
   test:

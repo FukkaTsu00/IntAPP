@@ -119,14 +119,23 @@ def predict(reading: SensorReading) -> PredictionOut:
 @router.post("/question", response_model=Reponse)
 def question(body: QuestionIn, role: Role, embed: Embed, llm: LlmReponse) -> Reponse:
     """La réponse à partir des documents que ce rôle a le droit de lire, avec ses sources."""
-    # Sans index (state["index"] vaut None) : 503 avec un message qui dit de lancer python -m maintai.rag.index
+    if state.get("index") is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Index non chargé : lancez python -m maintai.rag.index "
+            "puis redémarrez l'API",
+        )
+    return repondre(body.question, state["index"], embed, llm, role=role)
     raise NotImplementedError("TP9 · sprint 2 : /v1/question")
 
 
 @router.post("/incident", response_model=Incident)
 def incident(body: MessageIn, llm: LlmIncident) -> Incident:
     """Le message libre d'un technicien, rendu en incident vérifié (TP8, sprint 1)."""
-    # extraire_incident lève ValueError si le LLM échoue deux fois : rendre 502 avec le message
+    try:
+        return extraire_incident(body.message, llm)
+    except ValueError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
     raise NotImplementedError("TP9 · sprint 2 : /v1/incident")
 
 
