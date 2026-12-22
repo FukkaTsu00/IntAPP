@@ -121,10 +121,13 @@ def predict(reading: SensorReading) -> PredictionOut:
 @router.post("/explain", response_model=ExplicationOut)
 def explain(reading: SensorReading) -> ExplicationOut:
     """TP10 : la probabilité, et ce que chaque variable y a contribué."""
-    # Comme /v1/predict : 503 si le modèle n'est pas chargé (state["predictor"] vaut None).
-    # Sinon : contributions(predictor.model, reading.model_dump()), rendue dans un ExplicationOut.
-    raise NotImplementedError("TP10 · sprint 2 : /v1/explain")
-
+    predictor = state.get("predictor")
+    if predictor is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Modèle non chargé : lancez python -m maintai.train puis redémarrez l'API",
+        )
+    return ExplicationOut(**contributions(predictor.model, reading.model_dump()))
 
 @router.post("/question", response_model=Reponse)
 def question(body: QuestionIn, role: Role, embed: Embed, llm: LlmReponse) -> Reponse:
