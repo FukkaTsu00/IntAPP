@@ -1,0 +1,67 @@
+[
+  {
+    "promised_days": 25.0,
+    "purchase_weekday": 5,
+    "purchase_month": 5,
+    "distance_km": 84.1986,
+    "weight_g": 12050.0,
+    "volume_cm3": 57200.0,
+    "price": 59.99,
+    "freight_value": 7.39,
+    "category": "housewares",
+    "seller_past_orders": 129,
+    "seller_past_late_rate": 0.1318
+  },
+  {
+    "promised_days": 33.0,
+    "purchase_weekday": 5,
+    "purchase_month": 5,
+    "distance_km": 431.1015,
+    "weight_g": 1400.0,
+    "volume_cm3": 12250.0,
+    "price": 74.99,
+    "freight_value": 13.88,
+    "category": "bed_bath_table",
+    "seller_past_orders": 100,
+    "seller_past_late_rate": 0.13
+  },
+  {
+    "promised_days": 34.0,
+    "purchase_weekday": 5,
+    "purchase_month": 5,
+    "distance_km": 381.2138,
+    "weight_g": 1800.0,
+    "volume_cm3": 27000.0,
+    "price": 36.0,
+    "freight_value": 12.79,
+    "category": "housewares",
+    "seller_past_orders": 378,
+    "seller_past_late_rate": 0.0529
+  },
+  {
+    "promised_days": 39.0,
+    "purchase_weekday": 5,
+    "purchase_month": 5,
+    "distance_km": 647.6528,
+    "weight_g": 650.0,
+    "volume_cm3": 9375.0,
+    "price": 31.5,
+    "freight_value": 19.32,
+    "category": "auto",
+    "seller_past_orders": 19,
+    "seller_past_late_rate": 0.1053
+  },
+  {
+    "promised_days": 33.0,
+    "purchase_weekday": 5,
+    "purchase_month": 5,
+    "distance_km": 62.6846,
+    "weight_g": 600.0,
+    "volume_cm3": 8000.0,
+    "price": 55.0,
+    "freight_value": 12.83,
+    "category": "musical_instruments",
+    "seller_past_orders": 87,
+    "seller_past_late_rate": 0.0805
+  }
+]

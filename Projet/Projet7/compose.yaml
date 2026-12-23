@@ -1,0 +1,23 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      RETARD_API_KEY: ${RETARD_API_KEY:-dev-secret-key}
+    volumes:
+      - ./models:/app/models:ro
+    command: >
+      uvicorn retard.api.main:app --host 0.0.0.0 --port 8000
+
+  ui:
+    build: .
+    ports:
+      - "8501:8501"
+    environment:
+      RETARD_API_KEY: ${RETARD_API_KEY:-dev-secret-key}
+    volumes:
+      - ./models:/app/models:ro
+      - ./results:/app/results:ro
+    command: >
+      streamlit run ui/app.py --server.port 8501 --server.address 0.0.0.0

@@ -1,0 +1,23 @@
+# Données Olist (trop volumineuses, à télécharger depuis Kaggle)
+data/*.csv
+
+# Modèle entraîné (fourni par le binôme côté modèle)
+models/
+
+# MLflow / DVC locaux (si utilisés côté modèle)
+mlflow.db*
+mlruns/
+mlartifacts/
+.dvc/cache/
+.dvc/tmp/
+
+# Streamlit / secrets
+.streamlit/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
