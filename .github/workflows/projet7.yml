@@ -1,14 +1,15 @@
-# Modèle de workflow GitHub Actions (à copier dans .github/workflows/ à la racine du dépôt).
-# Il vit ici car le dossier Projet7 est isolé ; GitHub ne lit que la racine.
 name: Projet7 CI
 
 on:
   push:
+    branches: [main]
     paths:
       - "Projet/Projet7/**"
+      - ".github/workflows/projet7.yml"
   pull_request:
     paths:
       - "Projet/Projet7/**"
+      - ".github/workflows/projet7.yml"
 
 jobs:
   tests:
@@ -19,5 +20,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --dev
+      - run: uv sync --frozen
       - run: uv run pytest -q

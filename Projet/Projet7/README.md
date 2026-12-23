@@ -103,7 +103,6 @@ Projet7/
 ├── ui/app.py                           # Streamlit (CSV/JSON, alertes)
 ├── examples/sample_orders.json         # 5 commandes d'exemple
 ├── tests/                              # pytest (contrat, prédiction, API, UI)
-├── docs/ci_workflow.yml                # workflow GitHub Actions (à copier)
 ├── docs/model_card.md                  # fiche modèle (à compléter côté modèle)
 ├── Dockerfile / compose.yaml / .env.example
 └── README.md / AGENTS.md

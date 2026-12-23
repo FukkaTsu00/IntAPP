@@ -9,7 +9,11 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths:
+      - "Projet/TP/TP10/**"
   pull_request:
+    paths:
+      - "Projet/TP/TP10/**"
 
 defaults:
   run:
