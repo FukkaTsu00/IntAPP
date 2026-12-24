@@ -1,0 +1,166 @@
+"""Chargement, jointures et construction de la cible `retard` (Olist)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from . import config
+
+ORDERS_DATE_COLUMNS = [
+    "order_purchase_timestamp",
+    "order_approved_at",
+    "order_delivered_carrier_date",
+    "order_delivered_customer_date",
+    "order_estimated_delivery_date",
+]
+
+
+def _path(data_dir: str | Path, filename: str) -> Path:
+    return Path(data_dir) / filename
+
+
+def load_orders(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+    """Commandes livrées avec les dates nécessaires et la cible `retard`.
+
+    Seules les commandes `delivered` ayant une date d'achat, une date de
+    livraison réelle et une date estimée sont conservées. La date de livraison
+    réelle et la date de remise au transporteur ne sont pas retournées : elles
+    servent uniquement à construire la cible puis sont écartées (anti-fuite).
+    """
+    orders = pd.read_csv(
+        _path(data_dir, config.ORDERS_FILE),
+        parse_dates=ORDERS_DATE_COLUMNS,
+    )
+    orders = orders.loc[orders["order_status"] == "delivered"].copy()
+    orders = orders.dropna(
+        subset=[
+            "order_purchase_timestamp",
+            "order_delivered_customer_date",
+            "order_estimated_delivery_date",
+        ]
+    )
+
+    delivered_day = orders["order_delivered_customer_date"].dt.normalize()
+    estimated_day = orders["order_estimated_delivery_date"].dt.normalize()
+    orders[config.TARGET] = (delivered_day > estimated_day).astype(int)
+
+    keep = [
+        "order_id",
+        "customer_id",
+        "order_purchase_timestamp",
+        "order_estimated_delivery_date",
+        config.TARGET,
+    ]
+    return orders[keep].reset_index(drop=True)
+
+
+def load_item_features(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+    """Agrège les articles par commande et enrichit avec le produit.
+
+    Une commande Olist peut contenir plusieurs articles (et parfois plusieurs
+    vendeurs). Contrat d'une ligne par commande :
+    - `price`, `freight_value`, `weight_g`, `volume_cm3` : sommes sur les articles ;
+    - `seller_id`, `product_id`, `category` : premier article (plus petit
+      `order_item_id`), choix déterministe documenté comme limite.
+    """
+    items = pd.read_csv(_path(data_dir, config.ITEMS_FILE))
+    products = pd.read_csv(_path(data_dir, config.PRODUCTS_FILE))
+
+    translation_path = _path(data_dir, config.CATEGORY_TRANSLATION_FILE)
+    if translation_path.exists():
+        translation = pd.read_csv(translation_path)
+        products = products.merge(
+            translation, on="product_category_name", how="left"
+        )
+        products["category"] = (
+            products["product_category_name_english"]
+            .fillna(products["product_category_name"])
+            .fillna("autre")
+        )
+    else:
+        products["category"] = products["product_category_name"].fillna("autre")
+
+    products["volume_cm3"] = (
+        products["product_length_cm"]
+        * products["product_height_cm"]
+        * products["product_width_cm"]
+    )
+
+    product_cols = [
+        "product_id",
+        "category",
+        "product_weight_g",
+        "volume_cm3",
+    ]
+    merged = items.merge(products[product_cols], on="product_id", how="left")
+    merged = merged.sort_values(["order_id", "order_item_id"], kind="mergesort")
+
+    first_item = (
+        merged.drop_duplicates("order_id", keep="first")
+        .set_index("order_id")[["seller_id", "product_id", "category"]]
+    )
+    aggregated = merged.groupby("order_id", sort=False).agg(
+        price=("price", "sum"),
+        freight_value=("freight_value", "sum"),
+        weight_g=("product_weight_g", "sum"),
+        volume_cm3=("volume_cm3", "sum"),
+    )
+
+    out = first_item.join(aggregated).reset_index()
+    out["category"] = out["category"].fillna("autre").astype(str).str.strip()
+    out.loc[out["category"] == "", "category"] = "autre"
+    return out
+
+
+def load_customers(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+    customers = pd.read_csv(
+        _path(data_dir, config.CUSTOMERS_FILE),
+        usecols=["customer_id", "customer_zip_code_prefix", "customer_state"],
+    )
+    return customers
+
+
+def load_sellers(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+    sellers = pd.read_csv(
+        _path(data_dir, config.SELLERS_FILE),
+        usecols=["seller_id", "seller_zip_code_prefix", "seller_state"],
+    )
+    return sellers
+
+
+def build_orders_dataset(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+    """Jointure complète : commandes livrées + articles + clients + vendeurs.
+
+    Retourne une ligne par commande livrée avec les colonnes brutes utiles au
+    calcul des variables autorisées. Aucune colonne de paiement ou d'avis n'est
+    chargée.
+    """
+    orders = load_orders(data_dir)
+    items = load_item_features(data_dir)
+    customers = load_customers(data_dir)
+    sellers = load_sellers(data_dir)
+
+    dataset = (
+        orders.merge(items, on="order_id", how="inner")
+        .merge(customers, on="customer_id", how="left")
+        .merge(sellers, on="seller_id", how="left")
+    )
+    return dataset.reset_index(drop=True)
+
+
+def temporal_split(
+    df: pd.DataFrame,
+    train_fraction: float = config.TRAIN_FRACTION,
+    ts_col: str = "purchase_ts",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Découpe chronologique : les plus anciennes en train, les plus récentes en test."""
+    if not 0.0 < train_fraction < 1.0:
+        raise ValueError("train_fraction doit être strictement entre 0 et 1.")
+    ordered = df.sort_values(ts_col, kind="mergesort").reset_index(drop=True)
+    cutoff = int(len(ordered) * train_fraction)
+    cutoff = min(max(cutoff, 1), len(ordered) - 1)
+    train = ordered.iloc[:cutoff].copy()
+    test = ordered.iloc[cutoff:].copy()
+    return train, test

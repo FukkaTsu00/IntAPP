@@ -1,0 +1,7 @@
+# Dossiers/artefacts locaux inutiles au pipeline DVC.
+.venv/
+.pytest_cache/
+__pycache__/
+mlruns/
+mlflow.db
+training.log

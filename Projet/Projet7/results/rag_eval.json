@@ -1,0 +1,101 @@
+{
+  "retrieval_mode": "hybride_ollama_tfidf",
+  "embedding_error": null,
+  "llm_model": "qwen2.5:1.5b",
+  "embed_model": "bge-m3:latest",
+  "n": 6,
+  "top1_hits": 6,
+  "top1_accuracy": 1.0,
+  "results": [
+    {
+      "question": "Comment prioriser les commandes à risque ?",
+      "expected_source": "docs/procedures/priorisation_alertes.md",
+      "top_source": "docs/procedures/priorisation_alertes.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 19.41,
+      "answer": "Les commandes à risque sont prioritisées en fonction de la probabilité de retard calculée pour chaque commande. Les 10 % de commandes les plus risquées reçoivent une alerte, et les autres commandes restent dans la file normale. Le responsable des expéditions classe et signale les risques, mais il décide à la fin si une alerte doit être traitée en priorité, regrouper avec d'autres commandes du même vendeur, ou simplement laisser. Une alerte est un signe de contrôle, non une garantie de retard.",
+      "sources": [
+        "docs/procedures/priorisation_alertes.md",
+        "docs/procedures/priorisation_alertes.md",
+        "docs/procedures/priorisation_alertes.md"
+      ]
+    },
+    {
+      "question": "Que faire lorsqu'une commande est signalée à risque ?",
+      "expected_source": "docs/procedures/gestion_retard_client.md",
+      "top_source": "docs/procedures/gestion_retard_client.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 20.02,
+      "answer": "Lorsqu'une commande est signalée à risque, le responsable des expéditions vérifie d'abord que les informations de préparation sont complètes, puis contrôle si la date promise au client laisse une marge suffisante. En fonction de la situation, les actions possibles incluent accélérer la préparation de la commande, choisir un transporteur plus rapide lorsque le contrat le permet, ou informer le client de façon proactive d'un délai probable. Ces décisions sont prises au cas par cas par le responsable des expéditions, en tenant compte du coût et de l'urgence. Si un retard est déjà confirmé, le client est informé d'une nouvelle date réaliste et reçu des excuses factuels, sans annoncer un délai qui n'a pas été validé par le transporteur.",
+      "sources": [
+        "docs/procedures/gestion_retard_client.md",
+        "docs/procedures/gestion_retard_client.md",
+        "docs/procedures/gestion_retard_client.md"
+      ]
+    },
+    {
+      "question": "Comment est calculé l'historique d'un vendeur ?",
+      "expected_source": "docs/procedures/vendeurs_et_delais.md",
+      "top_source": "docs/procedures/vendeurs_et_delais.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 37.73,
+      "answer": "L'historique d'un vendeur est calculé uniquement sur les commandes strictement antérieures à la date d'achat de la commande courante. Les commandes du même vendeur achetées au même horodatage exact sont exclues de son historique, car leur issue n'est pas connue avant la décision. Les variables concernées sont le nombre de commandes passées du vendeur et le taux de retard parmi ces commandes passées.",
+      "sources": [
+        "docs/procedures/vendeurs_et_delais.md",
+        "docs/procedures/vendeurs_et_delais.md",
+        "docs/procedures/vendeurs_et_delais.md"
+      ]
+    },
+    {
+      "question": "Quelles données sont envoyées à un LLM externe ?",
+      "expected_source": "docs/procedures/confidentialite_donnees.md",
+      "top_source": "docs/procedures/confidentialite_donnees.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 6.43,
+      "answer": "Je ne trouve pas cette information dans les procédures.",
+      "sources": [
+        "docs/procedures/confidentialite_donnees.md",
+        "docs/procedures/confidentialite_donnees.md",
+        "docs/procedures/confidentialite_donnees.md"
+      ]
+    },
+    {
+      "question": "Quelles colonnes faut-il fournir dans le CSV ?",
+      "expected_source": "docs/procedures/utilisation_api_interface.md",
+      "top_source": "docs/procedures/utilisation_api_interface.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 10.41,
+      "answer": "Les colonnes nécessaires dans le CSV sont : promised_days, purchase_weekday, purchase_month, distance_km, weight_g, volume_cm3, price, freight_value, category, seller_past_orders, et seller_past_late_rate.",
+      "sources": [
+        "docs/procedures/utilisation_api_interface.md",
+        "docs/procedures/priorisation_alertes.md",
+        "docs/procedures/utilisation_api_interface.md"
+      ]
+    },
+    {
+      "question": "Quelles sont les limites du modèle ?",
+      "expected_source": "docs/procedures/limites_et_surveillance.md",
+      "top_source": "docs/procedures/limites_et_surveillance.md",
+      "top1_hit": true,
+      "retrieval": "hybride_ollama_tfidf",
+      "mode": "ollama_local",
+      "latency_s": 21.79,
+      "answer": "Le modèle est entraîné sur les commandes livrées de la marketplace brésilienne Olist entre septembre 2016 et août 2018. Il ne se transfère pas tel quel à un entrepôt marocain ni à une autre période : les délais, transporteurs et zones géographiques diffèrent. Toute réutilisation doit d'abord être réévaluée sur des données locales.",
+      "sources": [
+        "docs/procedures/limites_et_surveillance.md",
+        "docs/procedures/limites_et_surveillance.md",
+        "docs/procedures/limites_et_surveillance.md"
+      ]
+    }
+  ]
+}

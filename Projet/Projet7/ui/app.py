@@ -1,4 +1,4 @@
-"""Interface Streamlit : liste des commandes en attente classées par risque."""
+"""Interface Streamlit : classement des commandes et assistant procédures."""
 
 from __future__ import annotations
 
@@ -145,14 +145,7 @@ def _parse_json_orders(text: str) -> list[dict[str, Any]]:
     return orders
 
 
-def main() -> None:
-    import streamlit as st
-
-    st.set_page_config(
-        page_title="Retard livraison - Projet 7",
-        layout="wide",
-    )
-    st.title("Prédiction de retard de livraison")
+def _render_prediction_tab(st: Any) -> None:
     st.caption(
         "Classe les commandes en attente par probabilité de retard ; "
         "les 10 % les plus risquées sont signalées."
@@ -164,12 +157,12 @@ def main() -> None:
 
     try:
         predictor = get_predictor()
-    except Exception as exc:  # pragma: no cover - dépend du modèle local
+    except Exception as exc:
         st.error(
             f"Modèle indisponible : {exc}. "
             "Le côté modèle doit fournir `models/model.joblib`."
         )
-        st.stop()
+        return
 
     default_path = _default_orders_path()
     if "orders_text" not in st.session_state:
@@ -208,7 +201,7 @@ def main() -> None:
             height=240,
         )
 
-    if st.button("Prédire et classer", type="primary"):
+    if st.button("Prédire et classer", type="primary", key="predict_orders"):
         try:
             if uploaded is not None:
                 orders = parse_orders_csv(
@@ -253,6 +246,103 @@ def main() -> None:
             "Chargez un CSV ou collez un JSON, puis cliquez sur "
             "« Prédire et classer »."
         )
+
+
+def _render_assistant_tab(st: Any) -> None:
+    st.caption(
+        "Assistant sur les procédures logistiques (bonus RAG) : recherche "
+        "dans les documents locaux et réponse sourcée. Le LLM est local "
+        "(Ollama) ; aucune donnée ne quitte la machine."
+    )
+
+    @st.cache_resource
+    def get_assistant() -> Any:
+        from retard.rag import get_default_assistant
+
+        return get_default_assistant()
+
+    try:
+        assistant = get_assistant()
+    except Exception as exc:
+        st.error(f"Assistant indisponible : {exc}")
+        return
+
+    examples = [
+        "Comment prioriser les commandes à risque ?",
+        "Que faire quand une commande est signalée à risque ?",
+        "Quelles données sont envoyées à un LLM externe ?",
+        "Quelles colonnes faut-il dans le CSV ?",
+    ]
+    st.caption("Exemples de questions : " + " · ".join(examples))
+    question = st.text_area(
+        "Votre question sur les procédures",
+        height=100,
+        placeholder=examples[0],
+        key="assistant_question",
+    )
+    if st.button("Demander à l'assistant", key="ask_assistant"):
+        if not question.strip():
+            st.warning("Saisissez une question.")
+        else:
+            with st.spinner("Recherche dans les procédures..."):
+                try:
+                    st.session_state.assistant_result = assistant.answer(
+                        question
+                    )
+                except Exception as exc:
+                    st.error(f"Impossible de répondre : {exc}")
+
+    result = st.session_state.get("assistant_result")
+    if not result:
+        st.info(
+            "Posez une question sur les procédures logistiques pour obtenir "
+            "une réponse et ses sources."
+        )
+        return
+
+    st.markdown(result["answer"])
+    mode_labels = {
+        "ollama_local": "LLM local (Ollama)",
+        "extractive": "réponse extractive (repli local)",
+        "aucun": "aucun passage trouvé",
+    }
+    retrieval_labels = {
+        "hybride_ollama_tfidf": "hybride (embeddings Ollama + TF-IDF)",
+        "tfidf": "TF-IDF local",
+    }
+    st.caption(
+        f"Mode : {mode_labels.get(result.get('mode'), result.get('mode'))} · "
+        f"Recherche : {retrieval_labels.get(result.get('retrieval'), result.get('retrieval', 'tfidf'))}"
+    )
+    sources = result.get("sources", [])
+    if sources:
+        st.subheader("Sources")
+        for position, source in enumerate(sources, start=1):
+            with st.expander(
+                f"[{position}] {source['source']} — {source['title']}"
+            ):
+                st.write(source["excerpt"])
+                st.caption(
+                    f"Score de similarité : {float(source['score']):.3f}"
+                )
+
+
+def main() -> None:
+    import streamlit as st
+
+    st.set_page_config(
+        page_title="Retard livraison - Projet 7",
+        layout="wide",
+    )
+    st.title("Prédiction de retard de livraison")
+
+    tab_prediction, tab_assistant = st.tabs(
+        ["Prédiction des commandes", "Assistant procédures (RAG)"]
+    )
+    with tab_prediction:
+        _render_prediction_tab(st)
+    with tab_assistant:
+        _render_assistant_tab(st)
 
 
 if __name__ == "__main__":

@@ -1,83 +1,83 @@
-﻿# ├ëtude de conception ΓÇô Pr├⌐diction de retard de livraison
+# Étude de conception – Prédiction de retard de livraison
 
-Groupe : Abderrahmane Ezzahre Elidrissi, Alaaeddine Bakkar, El Mehdi Essakhi, Othmane Ettayam ┬╖ Version : brouillon ┬╖ Date : 23/12/2026
+Groupe : Abderrahmane Ezzahre Elidrissi, Alaaeddine Bakkar, El Mehdi Essakhi, Othmane Ettayam · Version : brouillon · Date : 23/12/2026
 
 ## 1. Contexte et utilisateurs
 
-- Organisation ou situation : entrep├┤t e-commerce qui exp├⌐die des commandes avec une date de livraison promise au client.
-- Utilisateur principal (un r├┤le pr├⌐cis) : responsable des exp├⌐ditions.
+- Organisation ou situation : entrepôt e-commerce qui expédie des commandes avec une date de livraison promise au client.
+- Utilisateur principal (un rôle précis) : responsable des expéditions.
 
-## 2. Probl├¿me et d├⌐cision
+## 2. Problème et décision
 
-- D├⌐cision que l'utilisateur prend avec le syst├¿me : quelles commandes traiter en priorit├⌐ (pr├⌐paration acc├⌐l├⌐r├⌐e, transporteur plus rapide ou client pr├⌐venu).
-- Moment de la pr├⌐diction : ├á la validation de la commande, avant la remise au transporteur.
-- Fr├⌐quence : chaque jour, sur les commandes en attente.
-- Cons├⌐quence d'une erreur, et pour qui :
-  - Retard non d├⌐tect├⌐ (faux n├⌐gatif) : le client est livr├⌐ en retard sans ├¬tre pr├⌐venu ; l'entreprise risque r├⌐clamations et mauvais avis.
-  - Fausse alerte (faux positif) : l'entrep├┤t d├⌐pense du temps et des frais de transport inutilement.
+- Décision que l'utilisateur prend avec le système : quelles commandes traiter en priorité (préparation accélérée, transporteur plus rapide ou client prévenu).
+- Moment de la prédiction : à la validation de la commande, avant la remise au transporteur.
+- Fréquence : chaque jour, sur les commandes en attente.
+- Conséquence d'une erreur, et pour qui :
+  - Retard non détecté (faux négatif) : le client est livré en retard sans être prévenu ; l'entreprise risque réclamations et mauvais avis.
+  - Fausse alerte (faux positif) : l'entrepôt dépense du temps et des frais de transport inutilement.
 
-## 3. Approche par sous-probl├¿me
+## 3. Approche par sous-problème
 
-| Sous-probl├¿me | Approche (r├¿gles / ML / DL / LLM / RAG) | Pourquoi pas une approche plus simple |
+| Sous-problème | Approche (règles / ML / DL / LLM / RAG) | Pourquoi pas une approche plus simple |
 |---|---|---|
-| Estimer le risque de retard | ML : r├⌐gression logistique, puis gradient boosting | Une r├¿gle sur le d├⌐lai promis ignore les interactions (distance, vendeur, poids, p├⌐riode). ├Ç confirmer contre la baseline. |
-| Choisir les commandes ├á traiter | R├¿gle : les 10 % les plus risqu├⌐es (selon la capacit├⌐) | La r├¿gle suffit, pas besoin de mod├¿le. |
-| R├⌐pondre aux questions sur les proc├⌐dures logistiques (bonus) | RAG avec sources | Une recherche par mots-cl├⌐s ├⌐choue si la question est reformul├⌐e. ├Ç faire seulement apr├¿s le mod├¿le ML. |
+| Estimer le risque de retard | ML : régression logistique, puis gradient boosting | Une règle sur le délai promis ignore les interactions (distance, vendeur, poids, période). À confirmer contre la baseline. |
+| Choisir les commandes à traiter | Règle : les 10 % les plus risquées (selon la capacité) | La règle suffit, pas besoin de modèle. |
+| Répondre aux questions sur les procédures logistiques (bonus) | RAG avec sources | Une recherche par mots-clés échoue si la question est reformulée. À faire seulement après le modèle ML. |
 
-## 4. Donn├⌐es
+## 4. Données
 
-| Jeu de donn├⌐es | Source et licence | Volume | Donn├⌐es personnelles ? |
+| Jeu de données | Source et licence | Volume | Données personnelles ? |
 |---|---|---|---|
-| Brazilian E-Commerce (Olist) | Kaggle `olistbr/brazilian-ecommerce`, CC BY-NC-SA 4.0 | Environ 100 000 commandes, 2016ΓÇô2018 | Donn├⌐es r├⌐elles anonymis├⌐es ; identifiants et localisation approximative (ville, pr├⌐fixe postal) |
+| Brazilian E-Commerce (Olist) | Kaggle `olistbr/brazilian-ecommerce`, CC BY-NC-SA 4.0 | Environ 100 000 commandes, 2016–2018 | Données réelles anonymisées ; identifiants et localisation approximative (ville, préfixe postal) |
 
-- Cible : `retard = 1` si la date de livraison r├⌐elle d├⌐passe la date estim├⌐e (comparaison par jour).
-- Variables autoris├⌐es : d├⌐lai promis, jour et mois d'achat, distance vendeurΓÇôclient, poids et volume, frais de port, cat├⌐gorie, historique du vendeur calcul├⌐ sur les commandes pass├⌐es uniquement.
-- Variables interdites (fuite de donn├⌐es) : date de remise au transporteur, date de livraison r├⌐elle, avis client, statut final.
-- Limite : Olist est une marketplace br├⌐silienne, pas un entrep├┤t unique.
+- Cible : `retard = 1` si la date de livraison réelle dépasse la date estimée (comparaison par jour).
+- Variables autorisées : délai promis, jour et mois d'achat, distance vendeur–client, poids et volume, frais de port, catégorie, historique du vendeur calculé sur les commandes passées uniquement.
+- Variables interdites (fuite de données) : date de remise au transporteur, date de livraison réelle, avis client, statut final.
+- Limite : Olist est une marketplace brésilienne, pas un entrepôt unique.
 
-## 5. M├⌐triques, baseline et crit├¿res d'acceptation
+## 5. Métriques, baseline et critères d'acceptation
 
-- Baseline et son r├⌐sultat : (a) toujours pr├⌐dire ┬½ ├á l'heure ┬╗ ; (b) r├⌐gression logistique avec peu de variables. R├⌐sultat : [├á mesurer].
-- M├⌐trique principale et pourquoi : PR-AUC, car les retards sont rares. L'accuracy est trompeuse : pr├⌐dire ┬½ jamais de retard ┬╗ donne d├⌐j├á un score ├⌐lev├⌐ sans d├⌐tecter un seul retard.
-- M├⌐trique op├⌐rationnelle : pr├⌐cision et rappel sur les 10 % de commandes les plus risqu├⌐es.
-- Crit├¿res d'acceptation : sur un jeu de test temporel (les 20 % de commandes les plus r├⌐centes), la pr├⌐cision dans les 10 % les plus risqu├⌐s est au moins 2 fois le taux de retard du jeu de test.
+- Baseline et son résultat : (a) toujours prédire « à l'heure » ; (b) régression logistique avec peu de variables. Résultat : (a) toujours prédire « à l'heure » donne une précision@10 % nulle et une PR-AUC de 0,0349 sur le test (équivalent au hasard) ; (b) régression logistique avec peu de variables (`promised_days`, `distance_km`, `weight_g`, `freight_value`) obtient une PR-AUC de 0,0807, une précision@10 % de 0,0772 et un rappel@10 % de 0,2211 sur le test. Le modèle retenu par validation est cette petite régression logistique, réentraînée sur tout le train ; les autres candidats (logistique complète, gradient boosting) font moins bien sur le test (PR-AUC 0,0684 et 0,0750).
+- Métrique principale et pourquoi : PR-AUC, car les retards sont rares. L'accuracy est trompeuse : prédire « jamais de retard » donne déjà un score élevé sans détecter un seul retard.
+- Métrique opérationnelle : précision et rappel sur les 10 % de commandes les plus risquées.
+- Critères d'acceptation : sur un jeu de test temporel (les 20 % de commandes les plus récentes), la précision dans les 10 % les plus risqués est au moins 2 fois le taux de retard du jeu de test. Résultat : seuil requis 0,0699 (2 × 0,0349), précision obtenue 0,0772 → critère rempli.
 
-## 6. Architecture pr├⌐vue
+## 6. Architecture prévue
 
-Flux : `Donn├⌐es CSV (Olist)` ΓåÆ `Validation et pr├⌐paration` ΓåÆ `Entra├«nement (suivi MLflow, donn├⌐es versionn├⌐es DVC)` ΓåÆ `Mod├¿le enregistr├⌐` ΓåÆ `API FastAPI` ΓåÆ `Interface Streamlit`
+Flux : `Données CSV (Olist)` → `Validation et préparation` → `Entraînement (suivi MLflow, données versionnées DVC)` → `Modèle enregistré` → `API FastAPI` → `Interface Streamlit`
 
-1. **C┼ôur ML :** module Python pour le chargement, les variables, l'entra├«nement et la pr├⌐diction. La m├¬me pr├⌐paration sert ├á l'entra├«nement et ├á l'API.
-2. **API :** re├ºoit une commande, valide les champs (Pydantic), v├⌐rifie la cl├⌐ `X-API-Key`, renvoie la probabilit├⌐ de retard.
-3. **Interface :** liste des commandes en attente, tri├⌐es par risque.
-4. **Bonus RAG :** assistant sur les proc├⌐dures logistiques, avec sources.
+1. **Cœur ML :** module Python pour le chargement, les variables, l'entraînement et la prédiction. La même préparation sert à l'entraînement et à l'API.
+2. **API :** reçoit une commande, valide les champs (Pydantic), vérifie la clé `X-API-Key`, renvoie la probabilité de retard.
+3. **Interface :** liste des commandes en attente, triées par risque.
+4. **Bonus RAG :** assistant sur les procédures logistiques, avec sources. Implémenté dans `src/retard/rag.py` : corpus local `docs/procedures/`, recherche hybride embeddings Ollama locaux (`bge-m3`) + TF-IDF (repli TF-IDF pur), génération par LLM local (`qwen2.5:1.5b`) avec repli extractif, sources affichées dans l'interface et exposées par `POST /v1/assistant`. Évaluation rapide : 6 questions de référence, 6/6 sources attendues en top-1 (`results/rag_eval.json`). Aucune donnée n'est envoyée à l'extérieur (URL Ollama locale obligatoire).
 
 ## 7. Choix technologiques
 
 | Besoin | Outil | Justification |
 |---|---|---|
-| Pr├⌐parer les donn├⌐es | pandas | Jointure des tables, volume modeste |
-| Mod├⌐liser | scikit-learn | Baseline et gradient boosting dans une seule biblioth├¿que |
-| Suivre les essais | MLflow | Comparer les mod├¿les et garder les param├¿tres |
-| Versionner les donn├⌐es | DVC | Reproduire un entra├«nement |
-| Servir le mod├¿le | FastAPI | Validation et documentation automatiques |
-| Interface | Streamlit | Rapide ├á construire en Python |
-| Tester | pytest | V├⌐rifier la pr├⌐paration et l'API |
-| D├⌐ployer | Docker | M├¬me environnement partout |
+| Préparer les données | pandas | Jointure des tables, volume modeste |
+| Modéliser | scikit-learn | Baseline et gradient boosting dans une seule bibliothèque |
+| Suivre les essais | MLflow | Implémenté : run local enregistré dans `mlflow.db` et `mlruns/` (groupe `mlops`) |
+| Versionner les données | DVC | Implémenté : CSV suivis par `data/*.csv.dvc`, pipeline `dvc.yaml` / `dvc.lock`, cache local sans remote |
+| Servir le modèle | FastAPI | Validation et documentation automatiques |
+| Interface | Streamlit | Rapide à construire en Python |
+| Tester | pytest | Vérifier la préparation et l'API |
+| Déployer | Docker | Même environnement partout |
 
-## 8. Risques, ├⌐thique, confidentialit├⌐
+## 8. Risques, éthique, confidentialité
 
-1. **Les donn├⌐es contiennent-elles des donn├⌐es personnelles ? Lesquelles ?** Elles sont anonymis├⌐es, mais gardent des identifiants clients et une localisation approximative (ville, pr├⌐fixe postal).
-2. **Peut-on s'en passer ou les anonymiser ?** Les identifiants servent seulement aux jointures et sont exclus du mod├¿le. La localisation sert ├á calculer la distance.
-3. **Qui peut ├¬tre l├⌐s├⌐ par une erreur ?** Le client (retard non signal├⌐), l'entrep├┤t (co├╗ts inutiles), un vendeur ou une r├⌐gion jug├⌐s ┬½ ├á risque ┬╗ ├á tort.
-4. **Les donn├⌐es couvrent-elles tous les cas d'usage (lieux, p├⌐riodes, populations) ?** Non : Br├⌐sil seulement, 2016ΓÇô2018. Les r├⌐gions et les p├⌐riodes rares sont moins bien repr├⌐sent├⌐es.
-5. **Quelle erreur co├╗te le plus, et ├á qui ?** Hypoth├¿se : le retard non d├⌐tect├⌐, qui touche le client puis l'image de l'entreprise. Les co├╗ts r├⌐els restent ├á confirmer.
-6. **Qui valide les d├⌐cisions, et peut les corriger ?** Le responsable des exp├⌐ditions. Le syst├¿me classe les commandes, il ne d├⌐cide pas.
-7. **Des donn├⌐es sortent-elles de l'organisation (API externe) ?** Non pour le mod├¿le ML, ex├⌐cut├⌐ en local. Le bonus RAG devra utiliser un LLM local, sinon les questions et les extraits sortiraient.
-8. **Comment le syst├¿me pourrait-il ├¬tre d├⌐tourn├⌐ ?** Un vendeur pourrait annoncer des d├⌐lais tr├¿s longs pour para├«tre moins risqu├⌐. Une personne sans autorisation pourrait interroger l'API, d'o├╣ la cl├⌐.
+1. **Les données contiennent-elles des données personnelles ? Lesquelles ?** Elles sont anonymisées, mais gardent des identifiants clients et une localisation approximative (ville, préfixe postal).
+2. **Peut-on s'en passer ou les anonymiser ?** Les identifiants servent seulement aux jointures et sont exclus du modèle. La localisation sert à calculer la distance.
+3. **Qui peut être lésé par une erreur ?** Le client (retard non signalé), l'entrepôt (coûts inutiles), un vendeur ou une région jugés « à risque » à tort.
+4. **Les données couvrent-elles tous les cas d'usage (lieux, périodes, populations) ?** Non : Brésil seulement, 2016–2018. Les régions et les périodes rares sont moins bien représentées.
+5. **Quelle erreur coûte le plus, et à qui ?** Hypothèse : le retard non détecté, qui touche le client puis l'image de l'entreprise. Les coûts réels restent à confirmer.
+6. **Qui valide les décisions, et peut les corriger ?** Le responsable des expéditions. Le système classe les commandes, il ne décide pas.
+7. **Des données sortent-elles de l'organisation (API externe) ?** Non pour le modèle ML, exécuté en local. Le bonus RAG utilise lui aussi un LLM local (Ollama, URL locale obligatoire) : les questions et les extraits de procédures ne quittent pas la machine.
+8. **Comment le système pourrait-il être détourné ?** Un vendeur pourrait annoncer des délais très longs pour paraître moins risqué. Une personne sans autorisation pourrait interroger l'API, d'où la clé.
 
-## 9. Limites et hors p├⌐rim├¿tre
+## 9. Limites et hors périmètre
 
-- Pas de pr├⌐diction de la dur├⌐e exacte du retard.
-- Pas d'optimisation des tourn├⌐es.
-- Pas de m├⌐t├⌐o ni de trafic.
-- Donn├⌐es de 2016ΓÇô2018 au Br├⌐sil : le mod├¿le ne se transf├¿re pas tel quel ├á un entrep├┤t marocain.
+- Pas de prédiction de la durée exacte du retard.
+- Pas d'optimisation des tournées.
+- Pas de météo ni de trafic.
+- Données de 2016–2018 au Brésil : le modèle ne se transfère pas tel quel à un entrepôt marocain.

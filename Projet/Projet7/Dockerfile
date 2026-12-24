@@ -13,6 +13,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
 COPY ui ./ui
+COPY docs ./docs
 COPY examples ./examples
 COPY results ./results
 RUN uv sync --frozen --no-dev

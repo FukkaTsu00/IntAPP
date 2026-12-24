@@ -13,6 +13,4 @@ mlruns
 mlartifacts
 mlflow.db
 tests
-docs
 .env
-*.md

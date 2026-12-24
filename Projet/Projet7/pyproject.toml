@@ -22,6 +22,10 @@ dev = [
     "pytest>=8.0",
     "httpx>=0.27",
 ]
+mlops = [
+    "mlflow>=3.0",
+    "dvc>=3.50",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/retard"]

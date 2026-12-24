@@ -10,6 +10,7 @@ mlruns/
 mlartifacts/
 .dvc/cache/
 .dvc/tmp/
+*.log
 
 # Streamlit / secrets
 .streamlit/

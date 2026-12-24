@@ -52,11 +52,18 @@ def _order(**overrides):
     return order
 
 
-def _client(predictor=None, load_model=False):
+def _client(
+    predictor=None,
+    load_model=False,
+    assistant=None,
+    load_assistant=True,
+):
     app = create_app(
         predictor=predictor if predictor is not None else FakePredictor(),
         api_key=API_KEY,
         load_model=load_model,
+        assistant=assistant,
+        load_assistant=load_assistant,
     )
     return TestClient(app)
 
@@ -154,6 +161,82 @@ def test_predict_batch_empty_orders_422():
     response = _client().post(
         "/v1/predict/batch",
         json={"orders": []},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+
+
+class FakeAssistant:
+    def answer(self, question):
+        return {
+            "answer": f"Réponse sur les procédures : {question}",
+            "sources": [
+                {
+                    "source": "docs/procedures/priorisation_alertes.md",
+                    "title": "Seuil d'alerte de 10 %",
+                    "excerpt": "Les 10 % les plus risquées reçoivent une alerte.",
+                    "score": 0.9,
+                }
+            ],
+            "mode": "extractive",
+            "retrieval": "tfidf",
+        }
+
+
+def test_assistant_nominal():
+    client = _client(assistant=FakeAssistant())
+    response = client.post(
+        "/v1/assistant",
+        json={"question": "Comment prioriser les commandes ?"},
+        headers=HEADERS,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"].startswith("Réponse sur les procédures")
+    assert body["sources"][0]["source"].endswith("priorisation_alertes.md")
+    assert body["mode"] == "extractive"
+    assert body["retrieval"] == "tfidf"
+
+
+def test_assistant_requires_api_key():
+    response = _client(assistant=FakeAssistant()).post(
+        "/v1/assistant",
+        json={"question": "Comment prioriser les commandes ?"},
+    )
+    assert response.status_code == 401
+
+
+def test_assistant_invalid_payload_422():
+    client = _client(assistant=FakeAssistant())
+    for bad in (
+        {"question": ""},
+        {"question": "ab"},
+        {"question": "x" * 501},
+        {"question": "Question valide", "extra": "no"},
+    ):
+        response = client.post("/v1/assistant", json=bad, headers=HEADERS)
+        assert response.status_code == 422
+
+
+def test_assistant_disabled_returns_503():
+    client = _client(assistant=None, load_assistant=False)
+    response = client.post(
+        "/v1/assistant",
+        json={"question": "Comment prioriser les commandes ?"},
+        headers=HEADERS,
+    )
+    assert response.status_code == 503
+
+
+def test_assistant_value_error_returns_422():
+    class BadAssistant:
+        def answer(self, question):
+            raise ValueError("question invalide")
+
+    client = _client(assistant=BadAssistant())
+    response = client.post(
+        "/v1/assistant",
+        json={"question": "Comment prioriser les commandes ?"},
         headers=HEADERS,
     )
     assert response.status_code == 422

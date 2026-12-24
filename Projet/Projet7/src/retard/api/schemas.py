@@ -45,3 +45,23 @@ class BatchItemOut(BaseModel):
 class BatchPredictionOut(BaseModel):
     alerts: int
     results: list[BatchItemOut]
+
+
+class AssistantQuestionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=3, max_length=500)
+
+
+class AssistantSourceOut(BaseModel):
+    source: str
+    title: str
+    excerpt: str
+    score: float
+
+
+class AssistantAnswerOut(BaseModel):
+    answer: str
+    sources: list[AssistantSourceOut]
+    mode: str
+    retrieval: str

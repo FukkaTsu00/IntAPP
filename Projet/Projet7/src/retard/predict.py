@@ -39,6 +39,7 @@ class Predictor:
         self.feature_columns = list(
             bundle.get("feature_columns", FEATURE_COLUMNS)
         )
+        self.category_vocab = set(bundle.get("category_vocab", []))
         missing = [c for c in FEATURE_COLUMNS if c not in self.feature_columns]
         if missing:
             raise ValueError(
@@ -71,7 +72,10 @@ class Predictor:
         for col in self.feature_columns:
             value = order[col]
             if col == "category":
-                row[col] = normalize_category_value(value)
+                category = normalize_category_value(value)
+                if self.category_vocab and category not in self.category_vocab:
+                    category = "autre"
+                row[col] = category
             else:
                 try:
                     numeric = float(value)

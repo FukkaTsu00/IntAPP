@@ -1,0 +1,70 @@
+schema: '2.0'
+stages:
+  train:
+    cmd: uv run python -m retard.train
+    deps:
+    - path: data/olist_customers_dataset.csv
+      hash: md5
+      md5: 8a2c4244856aab4bde3b8ed81f8ca251
+      size: 9033957
+    - path: data/olist_geolocation_dataset.csv
+      hash: md5
+      md5: 6d8464e41c8e2013955e437b6b4fafbd
+      size: 61273883
+    - path: data/olist_order_items_dataset.csv
+      hash: md5
+      md5: f4fa76976662e9cba0633f9e49ed2645
+      size: 15438671
+    - path: data/olist_orders_dataset.csv
+      hash: md5
+      md5: 8bd60e55c1ca229d9f70b62f3e72f22c
+      size: 17654914
+    - path: data/olist_products_dataset.csv
+      hash: md5
+      md5: e935401104a3669223b83c9a01fdf5ca
+      size: 2379446
+    - path: data/olist_sellers_dataset.csv
+      hash: md5
+      md5: 5b22c02facdf842d6c0aea36e1849018
+      size: 174703
+    - path: data/product_category_name_translation.csv
+      hash: md5
+      md5: 4196d142e8f2b9697521fc50c97f626b
+      size: 2613
+    - path: src/retard/config.py
+      hash: md5
+      md5: 32aea95bc1b71c9e686916be9b33ae40
+      size: 2775
+    - path: src/retard/contract.py
+      hash: md5
+      md5: 3c8bea8a535fcf473934e4b92a097398
+      size: 1657
+    - path: src/retard/data.py
+      hash: md5
+      md5: 0ca29a5248431314cbd7ee0b7b2307a0
+      size: 5866
+    - path: src/retard/evaluate.py
+      hash: md5
+      md5: 06c3a065b8b815b026daf88708ab798e
+      size: 4398
+    - path: src/retard/features.py
+      hash: md5
+      md5: d2477aa0a66aed71fe0b9a8f9e1484d7
+      size: 8076
+    - path: src/retard/train.py
+      hash: md5
+      md5: d7e900bb6abecfab76f30def8e8d709d
+      size: 18143
+    outs:
+    - path: models/model.joblib
+      hash: md5
+      md5: 0610a347f74b030ba5dc69990dfc84b2
+      size: 4441
+    - path: results/metrics.json
+      hash: md5
+      md5: 04491f2498a843740d03e0c89603b899
+      size: 8791
+    - path: results/sample_orders.json
+      hash: md5
+      md5: 3d880db145a686417e4fb87f41e495e6
+      size: 1727

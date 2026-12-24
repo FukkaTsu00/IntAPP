@@ -1,0 +1,24 @@
+stages:
+  train:
+    cmd: uv run python -m retard.train
+    deps:
+      - src/retard/config.py
+      - src/retard/contract.py
+      - src/retard/data.py
+      - src/retard/evaluate.py
+      - src/retard/features.py
+      - src/retard/train.py
+      - data/olist_orders_dataset.csv
+      - data/olist_order_items_dataset.csv
+      - data/olist_products_dataset.csv
+      - data/olist_customers_dataset.csv
+      - data/olist_sellers_dataset.csv
+      - data/olist_geolocation_dataset.csv
+      - data/product_category_name_translation.csv
+    outs:
+      - models/model.joblib
+      - results/sample_orders.json:
+          cache: false
+    metrics:
+      - results/metrics.json:
+          cache: false
