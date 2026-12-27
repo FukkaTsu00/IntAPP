@@ -126,7 +126,7 @@ uv sync
 uv run pytest -q
 ```
 
-Résultat attendu : **69 tests passent** (contrat, données, variables,
+Résultat attendu : **70 tests passent** (contrat, données, variables,
 évaluation quotidienne/agrégée, entraînement sur petit jeu synthétique,
 prédiction, API, sécurité, interface, RAG). La CI GitHub `Projet7 CI`
 exécute `uv sync --frozen` puis `uv run pytest -q` sur chaque modification de
@@ -175,7 +175,7 @@ et ignore simplement la journalisation.
 ## Lancer l'API
 
 ```powershell
-Copy-Item .env.example .env  # renseigner RETARD_API_KEY
+Copy-Item .env.example .env  # .env.example laisse RETARD_API_KEY vide : la renseigner
 $env:RETARD_API_KEY = "votre-cle-secrete"  # obligatoire, aucune valeur par défaut
 uv run uvicorn retard.api.main:create_app --factory --port 8000
 ```
@@ -209,9 +209,13 @@ Deux onglets :
    sinon repli TF-IDF + réponse extractive. Variables optionnelles :
    `RETARD_OLLAMA_URL` (locale uniquement), `RETARD_RAG_EMBED_MODEL`,
    `RETARD_RAG_LLM_MODEL`. Évaluation rapide : `uv run python
-   scripts/eval_rag.py` → 6/6 sources attendues en top-1 avec Ollama local,
-   mais **5/6 réponses non refusées** (1 refus explicite, comptabilisé à part
-   et non comme un succès) dans `results/rag_eval.json`.
+   scripts/eval_rag.py` → 6/6 sources attendues en top-1 avec Ollama local
+   et 1 refus dans `results/rag_eval.json`. Les indicateurs automatiques ne
+   mesurent pas l'exactitude : la **revue manuelle** des 6 réponses donne
+   **3/6 correctes** (documents : `results/rag_eval_manuel.md`). Échecs :
+   réponse 2 tronquée en plein mot, réponse 3 faux énoncé sur les commandes
+   antérieures du même vendeur exclues, réponse 4 refus alors que la réponse
+   figure dans le corpus.
 
 Des commandes d'exemple sont fournies dans `examples/sample_orders.json` et
 `results/sample_orders.json`.
@@ -251,11 +255,11 @@ Projet7/
 │   └── api/                     # FastAPI (schémas, sécurité, routes)
 ├── ui/app.py                    # Streamlit (prédiction + assistant RAG)
 ├── examples/sample_orders.json  # 5 commandes d'exemple
-├── results/                     # metrics.json, sample_orders.json, rag_eval.json
+├── results/                     # metrics.json, sample_orders.json, rag_eval.json, rag_eval_manuel.md
 ├── scripts/eval_rag.py          # évaluation rapide du RAG (6 questions)
 ├── models/                      # model.joblib (gitignoré)
 ├── dvc.yaml / dvc.lock / .dvc/  # pipeline et cache DVC local
-├── tests/                       # 69 tests pytest
+├── tests/                       # 70 tests pytest
 ├── Dockerfile / compose.yaml / .env.example
 └── README.md
 ```
@@ -278,6 +282,12 @@ Projet7/
   précision quotidienne 3,3 %) : le signal du délai promis s'inverse toujours
   entre validation et test, ce qui interdit de le déployer sans validation
   glissante récente.
+- **Écart validation/test (18,1 % vs 5,4 % de précision quotidienne)** : le
+  taux de retard baisse de 5,9 % à 3,5 %, mais cela n'explique pas tout : le
+  lift par rapport au taux de base chute aussi d'environ 3× (0,1811 / 0,0594)
+  à 1,6× (0,0542 / 0,0349). Le modèle généralise mal à la période ultérieure ;
+  nous soupçonnons une dérive temporelle mais n'en avons pas identifié la
+  cause (aucune analyse par semaine, région ou délai promis n'a été menée).
 - Le modèle retenu n'utilise que 4 des 11 variables du contrat ; les 7 autres
   sont ignorées par `b_small_logistic` (les candidats `c` et `d` les testent
   mais ont une PR-AUC de validation plus faible).

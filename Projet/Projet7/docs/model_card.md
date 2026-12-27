@@ -211,6 +211,14 @@ dérive temporelle du signal `promised_days`. **Le modèle ne doit pas être
 déployé pour décider seul** ; il sert d'artefact d'étude reproductible et de
 base pour un futur protocole de validation glissante / réentraînement.
 
+**Pourquoi 18,1 % de précision quotidienne en validation mais 5,4 % sur le
+test ?** Le taux de retard baisse de 5,9 % à 3,5 %, mais cela n'explique pas
+tout : le lift par rapport au taux de base chute aussi d'environ 3×
+(0,1811 / 0,0594) à 1,6× (0,0542 / 0,0349). Le modèle généralise mal à la
+période ultérieure. Nous soupçonnons une dérive temporelle mais n'en avons pas
+identifié la cause ; aucune analyse par semaine, région ou délai promis n'a été
+menée sur ce point.
+
 ## 7. Reproductibilité, tests et suivi
 
 - Graine fixe `RANDOM_STATE = 42`, `scikit-learn 1.10.0`, Python ≥ 3.11
@@ -218,7 +226,7 @@ base pour un futur protocole de validation glissante / réentraînement.
 - Entraînement : `uv run python -m retard.train` depuis `Projet/Projet7`.
 - Artefacts générés : `models/model.joblib`, `results/metrics.json`,
   `results/sample_orders.json`.
-- Tests : `uv run pytest -q` → **69 tests**. La CI GitHub `Projet7 CI` existe
+- Tests : `uv run pytest -q` → **70 tests**. La CI GitHub `Projet7 CI` existe
   et exécute `uv sync --frozen` puis `uv run pytest -q` ; son état se consulte
   sur la page Actions du commit, il n'est pas recopié ici.
 - Suivi MLflow local dans `mlflow.db` et `mlruns/` (groupe `mlops`, ignorés par
@@ -246,9 +254,9 @@ base pour un futur protocole de validation glissante / réentraînement.
   expéditions. Un vendeur pourrait allonger ses délais promis pour paraître
   moins risqué : un contrôle qualité humain reste nécessaire.
 - L'API est protégée par `X-API-Key` ; `RETARD_API_KEY` doit être définie et
-  non vide, sans clé par défaut (l'API refuse de démarrer sinon). Le traitement
-  ML et l'assistant RAG (Ollama local uniquement) ne transmettent aucune
-  donnée à un service externe.
+  non vide, sans clé par défaut (l'API refuse de démarrer sinon ; `.env.example`
+  laisse la valeur vide). Le traitement ML et l'assistant RAG (Ollama local
+  uniquement) ne transmettent aucune donnée à un service externe.
 
 ## 9. Suivi en production recommandé
 

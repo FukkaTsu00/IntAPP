@@ -33,6 +33,20 @@ def test_get_expected_api_key_uses_env(monkeypatch):
     assert get_expected_api_key() == "env-secret"
 
 
+def test_env_example_leaves_api_key_empty():
+    from pathlib import Path
+
+    content = (
+        Path(__file__).resolve().parents[1] / ".env.example"
+    ).read_text(encoding="utf-8")
+    lines = [
+        line.strip()
+        for line in content.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert "RETARD_API_KEY=" in lines
+
+
 def test_create_app_without_key_or_env_fails(monkeypatch):
     from retard.api.main import create_app
 

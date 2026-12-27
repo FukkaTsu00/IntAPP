@@ -53,7 +53,7 @@ Flux : `Données CSV (Olist)` → `Validation et préparation` → `Entraînemen
 1. **Cœur ML :** module Python pour le chargement, les variables, l'entraînement et la prédiction. La même préparation sert à l'entraînement et à l'API.
 2. **API :** reçoit une commande, valide les champs (Pydantic), vérifie la clé `X-API-Key`, renvoie la probabilité de retard.
 3. **Interface :** liste des commandes en attente, triées par risque.
-4. **Bonus RAG :** assistant sur les procédures logistiques, avec sources. Implémenté dans `src/retard/rag.py` : corpus local `docs/procedures/`, recherche hybride embeddings Ollama locaux (`bge-m3`) + TF-IDF (repli TF-IDF pur), génération par LLM local (`qwen2.5:1.5b`) avec repli extractif, sources affichées dans l'interface et exposées par `POST /v1/assistant`. Évaluation rapide : 6 questions de référence, 6/6 sources attendues en top-1 et 5/6 réponses non refusées (1 refus explicite compté séparément, pas comme un succès) dans `results/rag_eval.json`. Aucune donnée n'est envoyée à l'extérieur (URL Ollama locale obligatoire).
+4. **Bonus RAG :** assistant sur les procédures logistiques, avec sources. Implémenté dans `src/retard/rag.py` : corpus local `docs/procedures/`, recherche hybride embeddings Ollama locaux (`bge-m3`) + TF-IDF (repli TF-IDF pur), génération par LLM local (`qwen2.5:1.5b`) avec repli extractif, sources affichées dans l'interface et exposées par `POST /v1/assistant`. Évaluation rapide : 6 questions de référence, 6/6 sources attendues en top-1 et 1 refus dans `results/rag_eval.json` ; ces indicateurs automatiques ne mesurent pas l'exactitude. La revue manuelle des 6 réponses donne **3/6 réponses correctes** (`results/rag_eval_manuel.md`) : échecs par troncature, affirmation fausse sur l'historique vendeur et refus alors que la réponse existe dans le corpus. Aucune donnée n'est envoyée à l'extérieur (URL Ollama locale obligatoire).
 
 ## 7. Choix technologiques
 
@@ -77,7 +77,7 @@ Flux : `Données CSV (Olist)` → `Validation et préparation` → `Entraînemen
 5. **Quelle erreur coûte le plus, et à qui ?** Hypothèse : le retard non détecté, qui touche le client puis l'image de l'entreprise. Les coûts réels restent à confirmer ; aucune analyse coût/bénéfice chiffrée n'est fournie.
 6. **Qui valide les décisions, et peut les corriger ?** Le responsable des expéditions. Le système classe les commandes, il ne décide pas. Le modèle actuel échouant au critère d'acceptation, aucun déploiement automatique n'est recommandé.
 7. **Des données sortent-elles de l'organisation (API externe) ?** Non pour le modèle ML, exécuté en local. Le bonus RAG utilise lui aussi un LLM local (Ollama, URL locale obligatoire) : les questions et les extraits de procédures ne quittent pas la machine.
-8. **Comment le système pourrait-il être détourné ?** Un vendeur pourrait annoncer des délais très longs pour paraître moins risqué. Une personne sans autorisation pourrait interroger l'API, d'où la clé `X-API-Key` obligatoire via `RETARD_API_KEY` (aucune clé par défaut, l'API refuse de démarrer sans elle).
+8. **Comment le système pourrait-il être détourné ?** Un vendeur pourrait annoncer des délais très longs pour paraître moins risqué. Une personne sans autorisation pourrait interroger l'API, d'où la clé `X-API-Key` obligatoire via `RETARD_API_KEY` (aucune clé par défaut, `.env.example` vide, l'API refuse de démarrer sans clé).
 
 ## 9. Limites et hors périmètre
 
@@ -86,3 +86,4 @@ Flux : `Données CSV (Olist)` → `Validation et préparation` → `Entraînemen
 - Pas de météo ni de trafic.
 - Données de 2016–2018 au Brésil : le modèle ne se transfère pas tel quel à un entrepôt marocain.
 - Dérive temporelle forte et critère d'acceptation non rempli sur le test ; seules les commandes livrées sont modélisées ; le modèle retenu n'utilise que 4 variables du contrat sur 11.
+- **Écart validation/test (18,1 % vs 5,4 % de précision quotidienne)** : le taux de retard baisse de 5,9 % à 3,5 %, mais le lift par rapport au taux de base chute aussi d'environ 3× à 1,6× ; le modèle généralise mal à la période ultérieure. Dérive temporelle soupçonnée, cause non identifiée (aucune analyse par semaine, région ou délai promis).

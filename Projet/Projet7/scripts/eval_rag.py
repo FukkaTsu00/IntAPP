@@ -5,6 +5,10 @@ Usage (depuis Projet/Projet7) :
 
 Écrit `results/rag_eval.json`. Si Ollama local n'est pas disponible, le script
 mesure le repli TF-IDF + réponse extractive sans échouer.
+
+Les indicateurs automatiques (sources top-1, refus, non-refus) ne mesurent pas
+l'exactitude des réponses : celle-ci fait l'objet d'une revue manuelle
+documentée dans `results/rag_eval_manuel.md`.
 """
 
 from __future__ import annotations
