@@ -10,8 +10,8 @@ La métrique principale de classement est la PR-AUC, adaptée aux retards rares.
 
 ## Dérive temporelle
 
-Le taux de retard baisse fortement entre le début et la fin de la période Olist, et le signal du délai promis s'inverse entre validation et test. Une dérive de la distribution des commandes ou du taux de retard peut dégrader les performances. Le responsable des expéditions surveille chaque mois la précision quotidienne des alertes et conserve un échantillon de commandes pour vérifier les alertes émises.
+Le taux de retard baisse fortement entre le début et la fin de la période Olist, et le signal du délai promis reste inversé entre validation et test après correction de la purge (le jeu de test a été consulté à plusieurs reprises : métriques exploratoires). Une dérive de la distribution des commandes ou du taux de retard peut dégrader les performances. Le responsable des expéditions surveille chaque mois la précision quotidienne des alertes et conserve un échantillon de commandes pour vérifier les alertes émises.
 
 ## Réentraînement
 
-Un réentraînement doit être envisagé si le taux de retard observé s'écarte durablement de la période de référence ou si la précision quotidienne des alertes passe sous le seuil d'acceptation. Le protocole de validation temporelle purgée et l'évaluation du test réservée au modèle retenu et aux baselines doivent être conservés pour comparer les versions.
+Un réentraînement doit être envisagé si le taux de retard observé s'écarte durablement de la période de référence ou si la précision quotidienne des alertes passe sous le seuil d'acceptation. Le protocole de validation temporelle purgée par date de livraison estimée (filtre indépendant de l'issue) et l'évaluation du test réservée au modèle retenu et aux baselines doivent être conservés pour comparer les versions.

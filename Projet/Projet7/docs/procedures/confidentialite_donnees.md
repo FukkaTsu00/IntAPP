@@ -10,7 +10,7 @@ Le modèle de prédiction s'exécute localement dans l'API ou dans l'interface. 
 
 ## Contrôle d'accès à l'API
 
-Les routes de prédiction, de prédiction par lot et de l'assistant exigent l'en-tête X-API-Key. Sans clé ou avec une clé incorrecte, l'API répond 401. La clé de développement par défaut est dev-secret-key ; elle doit être remplacée en production par la variable d'environnement RETARD_API_KEY et ne doit jamais être partagée dans un document ou un dépôt public.
+Les routes de prédiction, de prédiction par lot et de l'assistant exigent l'en-tête X-API-Key. Sans clé ou avec une clé incorrecte, l'API répond 401. La clé attendue est lue dans la variable d'environnement RETARD_API_KEY, qui doit être non vide : aucune clé par défaut n'est acceptée et l'API refuse de démarrer si elle manque. Elle ne doit jamais être partagée dans un document ou un dépôt public.
 
 ## Bonnes pratiques
 

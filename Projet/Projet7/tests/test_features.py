@@ -59,6 +59,26 @@ def test_seller_history_uses_only_outcomes_already_known():
     assert out["seller_past_late_rate"].tolist() == pytest.approx(expected_rate)
 
 
+def test_seller_history_counts_late_known_day_after_estimate():
+    df = pd.DataFrame(
+        {
+            "seller_id": ["s1", "s1"],
+            "purchase_ts": pd.to_datetime(
+                ["2020-01-01 10:00", "2020-01-06 12:00"]
+            ),
+            "retard": [1, 0],
+            # Issue du retard connue le 6 à 00h (lendemain de la date estimée
+            # du 5), bien avant la livraison réelle du 20.
+            "outcome_available_ts": pd.to_datetime(
+                ["2020-01-06 00:00", "2020-01-20 10:00"]
+            ),
+        }
+    )
+    out = add_seller_history(df)
+    assert out["seller_past_orders"].tolist() == [0, 1]
+    assert out["seller_past_late_rate"].tolist() == pytest.approx([0.0, 1.0])
+
+
 def test_seller_history_requires_outcome_timestamp():
     df = pd.DataFrame(
         {

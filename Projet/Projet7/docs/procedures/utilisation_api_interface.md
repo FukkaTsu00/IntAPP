@@ -10,8 +10,8 @@ Le fichier doit contenir les 11 colonnes du contrat : promised_days, purchase_we
 
 ## Routes de l'API
 
-La route GET /health est publique et indique si le modèle est chargé. La route POST /v1/predict renvoie la probabilité de retard d'une commande. La route POST /v1/predict/batch renvoie le classement, les rangs et les alertes du top 10 % pour une liste de commandes. La route POST /v1/assistant répond aux questions sur les procédures avec leurs sources. Les trois routes POST exigent l'en-tête X-API-Key.
+La route GET /health est publique et indique si le modèle est chargé. La route POST /v1/predict renvoie la probabilité de retard d'une commande. La route POST /v1/predict/batch renvoie le classement, les rangs et les alertes du top 10 % pour une liste de commandes. La route POST /v1/assistant répond aux questions sur les procédures avec leurs sources. Les trois routes POST exigent l'en-tête X-API-Key ; la clé attendue est lue dans RETARD_API_KEY, obligatoire et sans valeur par défaut.
 
 ## Commande Docker
 
-L'application complète se lance avec docker compose up --build. L'API est exposée sur le port 8000 et l'interface sur le port 8501. Le dossier models est monté dans les conteneurs pour fournir model.joblib ; le dossier results est monté dans l'interface pour fournir le fichier d'exemples.
+L'application complète se lance avec docker compose up --build après avoir défini RETARD_API_KEY dans .env (valeur non vide obligatoire). L'API est exposée sur le port 8000 et l'interface sur le port 8501. Le dossier models est monté dans les conteneurs pour fournir model.joblib ; le dossier results est monté dans l'interface pour fournir le fichier d'exemples.

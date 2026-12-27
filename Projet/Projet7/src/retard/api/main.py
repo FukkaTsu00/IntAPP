@@ -29,7 +29,11 @@ def create_app(
     assistant: Any | None = None,
     load_assistant: bool = True,
 ) -> FastAPI:
-    """Construit l'application ; injectable avec de faux composants pour les tests."""
+    """Construit l'application ; injectable avec de faux composants pour les tests.
+
+    Sans `api_key` explicite, `RETARD_API_KEY` doit être définie : l'application
+    refuse de démarrer plutôt que d'accepter une clé de développement connue.
+    """
     expected_key = api_key if api_key is not None else get_expected_api_key()
     state: dict[str, Any] = {"predictor": predictor, "assistant": assistant}
 
@@ -135,6 +139,3 @@ def create_app(
         return AssistantAnswerOut(**result)
 
     return app
-
-
-app = create_app()

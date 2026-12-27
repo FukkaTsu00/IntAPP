@@ -15,33 +15,41 @@ soit un seuil d'acceptation de **0,0699** (2 × 3,4933 %).
 
 | Modèle | Validation mature PR-AUC | Validation précision quotidienne@10 % | Test PR-AUC | Test précision quotidienne@10 % | Test rappel quotidien@10 % |
 |---|---:|---:|---:|---:|---:|
-| `a_always_on_time` (baseline, 0 alerte) | 0,0390 | 0,0000 | 0,0349 | 0,0000 | 0,0000 |
-| `e_rule_promised_days` (baseline règle) | 0,0362 | 0,0263 | 0,1203 | 0,0805 | 0,2359 |
-| `b_small_logistic` (**retenu**, 4 variables / 11) | **0,1027** | **0,1096** | 0,0767 | 0,0542 | 0,1588 |
-| `c_logistic_full` | 0,0720 | 0,0935 | non évalué | non évalué | non évalué |
-| `d_hist_gradient_boosting` | 0,0698 | 0,1015 | non évalué | non évalué | non évalué |
+| `a_always_on_time` (baseline, 0 alerte) | 0,0594 | 0,0000 | 0,0349 | 0,0000 | 0,0000 |
+| `e_rule_promised_days` (baseline règle) | 0,0520 | 0,0328 | 0,1203 | 0,0805 | 0,2359 |
+| `b_small_logistic` (**retenu**, 4 variables / 11) | **0,1602** | **0,1811** | 0,0768 | 0,0542 | 0,1588 |
+| `c_logistic_full` | 0,1169 | 0,1417 | non évalué | non évalué | non évalué |
+| `d_hist_gradient_boosting` | 0,1108 | 0,1285 | non évalué | non évalué | non évalué |
 
 - **Découpage** : 80/20 temporel par date d'achat (77 176 train / 19 294 test).
   Dans le train, les 20 % les plus récents servent de validation. Les labels
-  sont purgés par `outcome_available_ts < début de la période évaluée` :
-  57 641 lignes de train-core (sur 61 740) pour entraîner les candidats,
-  13 400 lignes de validation matures (sur 15 436) pour sélectionner, et
-  75 128 lignes de train (sur 77 176) pour réentraîner le modèle final.
+  sont purgés par date de livraison estimée strictement antérieure au jour du
+  début de la période évaluée (critère indépendant de l'issue et de la date de
+  livraison réelle) : 56 090 lignes de train-core (sur 61 740) pour entraîner
+  les candidats, 10 397 lignes de validation matures (sur 15 436) pour
+  sélectionner, et 72 135 lignes de train (sur 77 176) pour réentraîner le
+  modèle final.
 - **Sélection** : `b_small_logistic` maximise la PR-AUC de validation mature
-  (0,1027). Les candidats non retenus ne sont pas évalués sur le test.
+  (0,1602). Les candidats non retenus ne sont pas évalués sur le test. Le jeu
+  de test a été consulté lors de plusieurs itérations de correction : les
+  métriques de test sont exploratoires et ne doivent pas servir à
+  resélectionner le modèle.
 - **Critère d'acceptation (quotidien)** : précision quotidienne@10 % ≥ 2 ×
   taux de retard du test. Obtenu pour le modèle retenu : **0,0542** (107 alertes
   correctes / 1 975 alertes) contre **0,0699** requis → **critère NON rempli**.
   L'agrégat global (pooled) donne 0,0674 (130 / 1 930), également sous le seuil.
   L'IC bootstrap 95 % par jour de la précision quotidienne est
-  **[0,0434 ; 0,0654]**, entièrement sous le seuil.
+  **[0,0434 ; 0,0654]**, entièrement sous le seuil. Le critère a été fixé dans
+  `config.py` lors de l'implémentation, sans pré-enregistrement antérieur.
 - **Baseline règle** : la règle simple « délai promis le plus court = plus
   risqué » (score = −`promised_days`, sans apprentissage) est faible en
-  validation (PR-AUC 0,0362) mais obtient sur le test une précision
-  quotidienne@10 % de 0,0805 (159 / 1 975) et pooled 0,1430 (276 / 1 930).
-  Elle passe le seuil sur ce test alors que le modèle sélectionné échoue : le
-  protocole de sélection ne peut pas choisir la règle sur la seule validation.
-  C'est un signal de dérive temporelle à investiguer avant tout déploiement.
+  validation (PR-AUC 0,0520, sous le hasard 0,0594 ; précision quotidienne
+  0,0328) mais obtient sur le test une précision quotidienne@10 % de 0,0805
+  (159 / 1 975) et pooled 0,1430 (276 / 1 930). Elle passe le seuil sur ce test
+  alors que le modèle sélectionné échoue : le protocole de sélection ne peut
+  pas choisir la règle sur la seule validation. L'inversion du signal du délai
+  promis entre validation et test reste observée après correction de la purge ;
+  c'est un signal de dérive temporelle à investiguer avant tout déploiement.
 - **Variables utilisées** : le modèle retenu n'utilise que 4 des 11 champs du
   contrat (`promised_days`, `distance_km`, `weight_g`, `freight_value`) ; les
   7 autres (`purchase_weekday`, `purchase_month`, `volume_cm3`, `price`,
@@ -64,9 +72,11 @@ CSV Olist (DVC) → construction des variables → entraînement + validation
   d'avis ou de paiement n'entre dans `X`. L'historique vendeur est causal :
   `seller_past_orders` compte les achats strictement antérieurs et
   `seller_past_late_rate` ne regarde que les issues **déjà connues** avant
-  l'achat courant (`outcome_available_ts < purchase_ts`), jamais les commandes
-  encore en transit. Les labels d'entraînement sont purgés de la même façon
-  avant chaque période évaluée.
+  l'achat courant (`outcome_available_ts < purchase_ts`) : livraison réelle
+  pour une commande à l'heure, lendemain de la date estimée pour un retard
+  (jamais les commandes encore en transit). Les labels d'entraînement sont
+  purgés par date estimée strictement antérieure au début de la période
+  évaluée, sans dépendre de l'issue.
 - **Côté application** : contrat d'entrée/sortie (`contract.py`, `predict.py`),
   API (`api/`), interface (`ui/app.py`), tests, Docker.
 - **Bonus RAG** : `src/retard/rag.py`, corpus `docs/procedures/`, onglet dédié
@@ -116,7 +126,7 @@ uv sync
 uv run pytest -q
 ```
 
-Résultat attendu : **64 tests passent** (contrat, données, variables,
+Résultat attendu : **69 tests passent** (contrat, données, variables,
 évaluation quotidienne/agrégée, entraînement sur petit jeu synthétique,
 prédiction, API, sécurité, interface, RAG). La CI GitHub `Projet7 CI`
 exécute `uv sync --frozen` puis `uv run pytest -q` sur chaque modification de
@@ -165,8 +175,9 @@ et ignore simplement la journalisation.
 ## Lancer l'API
 
 ```powershell
-Copy-Item .env.example .env  # optionnel : RETARD_API_KEY
-uv run uvicorn retard.api.main:app --port 8000
+Copy-Item .env.example .env  # renseigner RETARD_API_KEY
+$env:RETARD_API_KEY = "votre-cle-secrete"  # obligatoire, aucune valeur par défaut
+uv run uvicorn retard.api.main:create_app --factory --port 8000
 ```
 
 | Méthode | Route | Auth | Rôle |
@@ -176,8 +187,9 @@ uv run uvicorn retard.api.main:app --port 8000
 | POST | `/v1/predict/batch` | `X-API-Key` | commandes classées par risque + alertes |
 | POST | `/v1/assistant` | `X-API-Key` | réponse sourcée sur les procédures (RAG) |
 
-Documentation interactive : http://localhost:8000/docs. Clé par défaut de dev :
-`dev-secret-key` (à remplacer via `RETARD_API_KEY`).
+Documentation interactive : http://localhost:8000/docs. `RETARD_API_KEY` doit
+être définie et non vide : l'API refuse de démarrer sans elle et aucune clé par
+défaut n'est acceptée.
 
 ## Lancer l'interface
 
@@ -197,8 +209,9 @@ Deux onglets :
    sinon repli TF-IDF + réponse extractive. Variables optionnelles :
    `RETARD_OLLAMA_URL` (locale uniquement), `RETARD_RAG_EMBED_MODEL`,
    `RETARD_RAG_LLM_MODEL`. Évaluation rapide : `uv run python
-   scripts/eval_rag.py` → 6/6 sources attendues en top-1 avec Ollama local
-   (`results/rag_eval.json`).
+   scripts/eval_rag.py` → 6/6 sources attendues en top-1 avec Ollama local,
+   mais **5/6 réponses non refusées** (1 refus explicite, comptabilisé à part
+   et non comme un succès) dans `results/rag_eval.json`.
 
 Des commandes d'exemple sont fournies dans `examples/sample_orders.json` et
 `results/sample_orders.json`.
@@ -209,11 +222,12 @@ Des commandes d'exemple sont fournies dans `examples/sample_orders.json` et
 docker compose up --build
 ```
 
-API sur `:8000`, UI sur `:8501`. Les volumes montent `./models` (doit contenir
-`model.joblib`, non versionné) et `./results`. L'URL Ollama des conteneurs
-pointe sur `http://host.docker.internal:11434` (Ollama local sur la machine
-hôte) ; sans Ollama, l'assistant se rabat sur la recherche TF-IDF et une
-réponse extractive.
+API sur `:8000`, UI sur `:8501`. `RETARD_API_KEY` doit être définie dans
+`.env` (ou l'environnement) avant `docker compose up`, sinon compose refuse de
+démarrer. Les volumes montent `./models` (doit contenir `model.joblib`, non
+versionné) et `./results`. L'URL Ollama des conteneurs pointe sur
+`http://host.docker.internal:11434` (Ollama local sur la machine hôte) ; sans
+Ollama, l'assistant se rabat sur la recherche TF-IDF et une réponse extractive.
 
 ## Structure
 
@@ -241,7 +255,7 @@ Projet7/
 ├── scripts/eval_rag.py          # évaluation rapide du RAG (6 questions)
 ├── models/                      # model.joblib (gitignoré)
 ├── dvc.yaml / dvc.lock / .dvc/  # pipeline et cache DVC local
-├── tests/                       # 64 tests pytest
+├── tests/                       # 69 tests pytest
 ├── Dockerfile / compose.yaml / .env.example
 └── README.md
 ```
@@ -251,14 +265,19 @@ Projet7/
 - Olist est une marketplace brésilienne (2016–2018) : le modèle ne se
   transfère pas tel quel à un autre entrepôt ou pays ; une dérive du taux de
   retard est observable sur la période test.
-- **Critère d'acceptation non rempli** après correction de la fuite et
-  évaluation quotidienne : précision quotidienne@10 % de 5,4 % contre 7,0 %
-  requis (IC 95 % [4,3 % ; 6,5 %]). Le modèle ne doit pas être déployé tel
-  quel ; il est conservé comme artefact d'étude reproductible.
+- **Critère d'acceptation non rempli** après correction de la fuite
+  d'historique vendeur, purge par date estimée et évaluation quotidienne :
+  précision quotidienne@10 % de 5,4 % contre 7,0 % requis (IC 95 %
+  [4,3 % ; 6,5 %]). Le modèle ne doit pas être déployé tel quel ; il est
+  conservé comme artefact d'étude reproductible. Le jeu de test ayant été
+  consulté lors de plusieurs itérations de correction, ce score est
+  exploratoire et non un holdout vierge.
 - Le baseline règle (`-promised_days`) fait mieux que le modèle sur ce test
-  (précision quotidienne@10 % 8,1 %, pooled 14,3 %) mais s'effondre en
-  validation : le signal du délai promis change de sens entre périodes, ce qui
-  interdit de le déployer sans validation glissante récente.
+  (précision quotidienne@10 % 8,1 %, pooled 14,3 %) mais reste faible en
+  validation après la correction (PR-AUC 0,0520 sous le hasard 0,0594,
+  précision quotidienne 3,3 %) : le signal du délai promis s'inverse toujours
+  entre validation et test, ce qui interdit de le déployer sans validation
+  glissante récente.
 - Le modèle retenu n'utilise que 4 des 11 variables du contrat ; les 7 autres
   sont ignorées par `b_small_logistic` (les candidats `c` et `d` les testent
   mais ont une PR-AUC de validation plus faible).

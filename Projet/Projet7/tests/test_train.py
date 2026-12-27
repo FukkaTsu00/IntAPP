@@ -160,6 +160,9 @@ def test_training_pipeline_produces_valid_bundle(tmp_path, monkeypatch):
     )
     assert payload["selected_model_features"] == expected_features
     assert "purge_rule" in payload["split"]
+    assert "estimée" in payload["split"]["purge_rule"]
+    assert "order_estimated_delivery_date" in payload["split"]["purge_criterion"]
+    assert payload["evaluation_caveats"]["test_reused"] is True
 
     metrics_path = results_dir / "metrics.json"
     sample_path = results_dir / "sample_orders.json"

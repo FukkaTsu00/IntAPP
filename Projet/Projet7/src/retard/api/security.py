@@ -9,12 +9,17 @@ from collections.abc import Callable
 from fastapi import Header, HTTPException, status
 
 API_KEY_ENV = "RETARD_API_KEY"
-DEFAULT_API_KEY = "dev-secret-key"
 
 
 def get_expected_api_key() -> str:
-    """Clé attendue : variable d'environnement RETARD_API_KEY (valeur de dev sinon)."""
-    return os.getenv(API_KEY_ENV, DEFAULT_API_KEY)
+    """Clé attendue : RETARD_API_KEY obligatoire, aucune valeur par défaut."""
+    value = os.getenv(API_KEY_ENV)
+    if not value or not value.strip():
+        raise RuntimeError(
+            f"{API_KEY_ENV} doit être définie (clé secrète non vide) ; "
+            "aucune clé par défaut n'est acceptée."
+        )
+    return value
 
 
 def api_key_matches(provided: str | None, expected: str) -> bool:

@@ -44,6 +44,15 @@ CASES = [
 ]
 
 
+REFUSAL_MARKER = "Je ne trouve pas cette information dans les procédures."
+
+
+def is_refusal(answer: str) -> bool:
+    """Repère la réponse de refus exigée lorsqu'aucun extrait ne répond."""
+    normalized = answer.strip().lower()
+    return normalized.startswith(REFUSAL_MARKER.lower())
+
+
 def main() -> None:
     assistant = get_default_assistant()
     results = []
@@ -52,14 +61,17 @@ def main() -> None:
         response = assistant.answer(case["question"])
         latency = round(time.perf_counter() - started, 2)
         top_source = response["sources"][0]["source"] if response["sources"] else None
+        top1_hit = bool(
+            top_source and top_source.endswith(case["expected_source"])
+        )
+        refused = is_refusal(response["answer"])
         results.append(
             {
                 "question": case["question"],
                 "expected_source": case["expected_source"],
                 "top_source": top_source,
-                "top1_hit": bool(
-                    top_source and top_source.endswith(case["expected_source"])
-                ),
+                "top1_hit": top1_hit,
+                "answer_refused": refused,
                 "retrieval": response["retrieval"],
                 "mode": response["mode"],
                 "latency_s": latency,
@@ -69,6 +81,10 @@ def main() -> None:
         )
 
     hits = sum(item["top1_hit"] for item in results)
+    refusals = sum(item["answer_refused"] for item in results)
+    non_refusal_hits = sum(
+        item["top1_hit"] and not item["answer_refused"] for item in results
+    )
     summary = {
         "retrieval_mode": assistant.retrieval_mode,
         "embedding_error": assistant.embedding_error,
@@ -77,6 +93,9 @@ def main() -> None:
         "n": len(results),
         "top1_hits": hits,
         "top1_accuracy": round(hits / len(results), 4),
+        "refusals": refusals,
+        "non_refusal_hits": non_refusal_hits,
+        "non_refusal_accuracy": round(non_refusal_hits / len(results), 4),
         "results": results,
     }
     path = config.RESULTS_DIR / "rag_eval.json"
@@ -84,14 +103,17 @@ def main() -> None:
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(
-        f"RAG: {hits}/{len(results)} top-1 ({summary['top1_accuracy']:.0%}) | "
+        f"RAG: sources top-1 {hits}/{len(results)} "
+        f"({summary['top1_accuracy']:.0%}) | réponses non-refus "
+        f"{non_refusal_hits}/{len(results)} ({summary['non_refusal_accuracy']:.0%}) | "
         f"retrieval={summary['retrieval_mode']} | llm={assistant.llm_model} | "
         f"écrit {path}"
     )
     for item in results:
         print(
             f"- {item['question']} -> {item['top_source']} "
-            f"[{item['mode']}, {item['latency_s']}s, hit={item['top1_hit']}]"
+            f"[{item['mode']}, {item['latency_s']}s, hit={item['top1_hit']}, "
+            f"refus={item['answer_refused']}]"
         )
 
 

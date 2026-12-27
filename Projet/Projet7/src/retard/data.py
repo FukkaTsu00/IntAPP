@@ -33,9 +33,14 @@ def load_orders(
     réelle et la date de remise au transporteur ne sont pas retournées par
     défaut : elles servent uniquement à construire la cible puis sont écartées
     (anti-fuite). Avec `include_outcome_time=True`, seul un horodatage de
-    disponibilité du résultat (`outcome_available_ts`, copie de la livraison
-    réelle) est ajouté pour calculer l'historique vendeur et purger les lignes
-    dont l'issue n'était pas encore connue ; il n'entre jamais dans X.
+    disponibilité de l'issue (`outcome_available_ts`) est ajouté pour calculer
+    l'historique vendeur de façon causale ; il n'entre jamais dans X.
+
+    Cet horodatage est celui auquel l'issue est réellement observable :
+    - commande à l'heure : à sa livraison effective (avant la date estimée) ;
+    - commande en retard : dès le lendemain de la date estimée, puisque
+      l'absence de livraison à la fin du jour promis suffit à connaître le
+      retard (la livraison réelle peut survenir bien plus tard).
     """
     orders = pd.read_csv(
         _path(data_dir, config.ORDERS_FILE),
@@ -62,7 +67,10 @@ def load_orders(
         config.TARGET,
     ]
     if include_outcome_time:
-        orders["outcome_available_ts"] = orders["order_delivered_customer_date"]
+        known_after_estimate = estimated_day + pd.Timedelta(days=1)
+        orders["outcome_available_ts"] = orders[
+            "order_delivered_customer_date"
+        ].where(orders[config.TARGET] == 0, known_after_estimate)
         keep.append("outcome_available_ts")
     return orders[keep].reset_index(drop=True)
 
@@ -184,19 +192,28 @@ def temporal_split(
 def filter_outcomes_known_before(
     df: pd.DataFrame,
     cutoff,
-    outcome_col: str = "outcome_available_ts",
+    estimated_col: str = "order_estimated_delivery_date",
 ) -> pd.DataFrame:
-    """Ne garde que les lignes dont la cible était connue strictement avant `cutoff`.
+    """Garde les lignes dont la date estimée précède le jour du cutoff.
 
-    Utilisé pour que le modèle d'évaluation n'apprenne qu'avec des issues déjà
-    observées au début de la période sur laquelle il est évalué.
+    Le filtre repose uniquement sur la date de livraison estimée, connue dès
+    l'achat : une commande dont le jour promis est écoulé a une issue connue au
+    cutoff, qu'elle ait été livrée à l'heure ou qu'elle soit encore en transit
+    (donc déjà en retard). Il ne dépend jamais de la date de livraison réelle
+    ni de l'issue, ce qui évite d'écarter disproportionnellement les retards
+    livrés tardivement.
+
+    Utilisé pour que le modèle d'évaluation n'apprenne qu'avec des labels déjà
+    observables au début de la période sur laquelle il est évalué.
     """
-    if outcome_col not in df.columns:
+    if estimated_col not in df.columns:
         raise ValueError(
-            f"Colonne {outcome_col!r} absente : impossible de vérifier la "
-            "disponibilité des issues."
+            f"Colonne {estimated_col!r} absente : impossible de vérifier la "
+            "disponibilité des labels par date estimée."
         )
-    cutoff_ts = pd.Timestamp(cutoff)
-    dates = pd.to_datetime(df[outcome_col])
-    mask = dates.notna() & (dates < cutoff_ts)
+    cutoff_day = pd.Timestamp(cutoff).normalize()
+    estimated_days = pd.to_datetime(
+        df[estimated_col], errors="coerce"
+    ).dt.normalize()
+    mask = estimated_days.notna() & (estimated_days < cutoff_day)
     return df.loc[mask].reset_index(drop=True)

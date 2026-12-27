@@ -1,6 +1,6 @@
 {
   "project": "Projet 7 - Prédiction de retard de livraison",
-  "generated_at": "2026-12-27T02:03:31.441503+00:00",
+  "generated_at": "2026-12-27T02:19:32.882255+00:00",
   "dataset": {
     "source": "Olist Brazilian E-Commerce (Kaggle olistbr/brazilian-ecommerce)",
     "orders": 96470,
@@ -14,7 +14,8 @@
     "validation_fraction_of_train": 0.2,
     "validation_start": "2018-03-20 09:16:16",
     "test_start": "2018-05-26 18:18:03",
-    "purge_rule": "un label n'est utilisé pour entraîner/sélectionner que si outcome_available_ts < début de la période évaluée",
+    "purge_rule": "un label n'est utilisé pour entraîner/sélectionner que si la date de livraison estimée précède le jour calendaire du début de la période évaluée ; filtre indépendant de l'issue",
+    "purge_criterion": "order_estimated_delivery_date.dt.normalize() < cutoff.dt.normalize()",
     "train": {
       "n": 77176,
       "late_rate": 0.07593034103866488,
@@ -28,10 +29,10 @@
       "purchase_max": "2018-03-20 09:15:24"
     },
     "train_core_known_before_validation": {
-      "n": 57641,
-      "late_rate": 0.05381586023837199,
+      "n": 56090,
+      "late_rate": 0.06216794437511143,
       "purchase_min": "2016-09-15 12:16:38",
-      "purchase_max": "2018-03-16 20:40:54"
+      "purchase_max": "2018-03-07 23:40:22"
     },
     "validation": {
       "n": 15436,
@@ -40,16 +41,16 @@
       "purchase_max": "2018-05-26 18:16:57"
     },
     "validation_known_before_test": {
-      "n": 13400,
-      "late_rate": 0.039029850746268656,
+      "n": 10397,
+      "late_rate": 0.05944022314129076,
       "purchase_min": "2018-03-20 09:16:16",
-      "purchase_max": "2018-05-24 18:56:59"
+      "purchase_max": "2018-05-17 22:30:34"
     },
     "train_known_before_test": {
-      "n": 75128,
-      "late_rate": 0.07106538174848259,
+      "n": 72135,
+      "late_rate": 0.0754973313925279,
       "purchase_min": "2016-09-15 12:16:38",
-      "purchase_max": "2018-05-24 18:56:59"
+      "purchase_max": "2018-05-17 22:30:34"
     },
     "test": {
       "n": 19294,
@@ -62,7 +63,11 @@
     "metric": "pr_auc",
     "on": "validation_known_before_test",
     "selected_model": "b_small_logistic",
-    "protocol": "Découpage temporel 80/20 ; dans le train, les 20 % les plus récents par achat servent de validation. Purge des labels par date de livraison connue. Sélection sur PR-AUC de validation mature ; réentraînement sur tout le train mature ; test réservé au modèle retenu et aux baselines."
+    "protocol": "Découpage temporel 80/20 ; dans le train, les 20 % les plus récents par achat servent de validation. Purge des labels par date de livraison estimée (indépendante de l'issue). Sélection sur PR-AUC de validation disponible ; réentraînement sur tout le train purgé ; test réservé au modèle retenu et aux baselines."
+  },
+  "evaluation_caveats": {
+    "test_reused": true,
+    "note": "Le jeu de test a été consulté lors de plusieurs itérations de correction ; les métriques de test sont exploratoires et ne doivent pas servir à resélectionner le modèle."
   },
   "features": [
     "promised_days",
@@ -121,23 +126,23 @@
   "models": {
     "a_always_on_time": {
       "validation": {
-        "n": 13400,
-        "late_rate": 0.039029850746268656,
-        "pr_auc": 0.039029850746268656,
+        "n": 10397,
+        "late_rate": 0.05944022314129076,
+        "pr_auc": 0.05944022314129076,
         "roc_auc": 0.5,
         "precision_at_10pct": 0.0,
         "recall_at_10pct": 0.0,
-        "k": 1340,
+        "k": 1040,
         "hits": 0,
-        "total_positives": 523,
+        "total_positives": 618,
         "precision_lift": 0.0,
         "note": "Prédiction constante « à l'heure » : aucune alerte émise ; PR-AUC = taux de retard (hasard).",
         "daily_precision_at_10pct": 0.0,
         "daily_recall_at_10pct": 0.0,
-        "daily_k": 1369,
+        "daily_k": 1066,
         "daily_hits": 0,
-        "daily_days": 66,
-        "daily_alert_rate": 0.10216417910447761
+        "daily_days": 59,
+        "daily_alert_rate": 0.10252957583918439
       },
       "is_baseline": true,
       "test": {
@@ -192,22 +197,22 @@
     },
     "e_rule_promised_days": {
       "validation": {
-        "n": 13400,
-        "late_rate": 0.039029850746268656,
-        "pr_auc": 0.03620141017818073,
-        "roc_auc": 0.49410676482934357,
-        "precision_at_10pct": 0.023880597014925373,
-        "recall_at_10pct": 0.06118546845124283,
-        "k": 1340,
-        "hits": 32,
-        "total_positives": 523,
-        "precision_lift": 0.6118546845124283,
-        "daily_precision_at_10pct": 0.026296566837107377,
-        "daily_recall_at_10pct": 0.06883365200764818,
-        "daily_k": 1369,
-        "daily_hits": 36,
-        "daily_days": 66,
-        "daily_alert_rate": 0.10216417910447761
+        "n": 10397,
+        "late_rate": 0.05944022314129076,
+        "pr_auc": 0.051962673934660475,
+        "roc_auc": 0.4517793892268321,
+        "precision_at_10pct": 0.041346153846153845,
+        "recall_at_10pct": 0.06957928802588997,
+        "k": 1040,
+        "hits": 43,
+        "total_positives": 618,
+        "precision_lift": 0.6955921707742095,
+        "daily_precision_at_10pct": 0.03283302063789869,
+        "daily_recall_at_10pct": 0.05663430420711974,
+        "daily_k": 1066,
+        "daily_hits": 35,
+        "daily_days": 59,
+        "daily_alert_rate": 0.10252957583918439
       },
       "is_baseline": true,
       "test": {
@@ -261,29 +266,29 @@
     },
     "b_small_logistic": {
       "validation": {
-        "n": 13400,
-        "late_rate": 0.039029850746268656,
-        "pr_auc": 0.10268093481716811,
-        "roc_auc": 0.6807299124188844,
-        "precision_at_10pct": 0.11567164179104478,
-        "recall_at_10pct": 0.29636711281070743,
-        "k": 1340,
-        "hits": 155,
-        "total_positives": 523,
-        "precision_lift": 2.9636711281070744,
-        "daily_precision_at_10pct": 0.1095690284879474,
-        "daily_recall_at_10pct": 0.28680688336520077,
-        "daily_k": 1369,
-        "daily_hits": 150,
-        "daily_days": 66,
-        "daily_alert_rate": 0.10216417910447761
+        "n": 10397,
+        "late_rate": 0.05944022314129076,
+        "pr_auc": 0.16018961979539348,
+        "roc_auc": 0.689981768607256,
+        "precision_at_10pct": 0.19038461538461537,
+        "recall_at_10pct": 0.32038834951456313,
+        "k": 1040,
+        "hits": 198,
+        "total_positives": 618,
+        "precision_lift": 3.2029592979835697,
+        "daily_precision_at_10pct": 0.18105065666041276,
+        "daily_recall_at_10pct": 0.3122977346278317,
+        "daily_k": 1066,
+        "daily_hits": 193,
+        "daily_days": 59,
+        "daily_alert_rate": 0.10252957583918439
       },
       "is_baseline": false,
       "test": {
         "n": 19294,
         "late_rate": 0.03493313983621851,
-        "pr_auc": 0.07674944136379326,
-        "roc_auc": 0.7316060392609331,
+        "pr_auc": 0.07684094017917405,
+        "roc_auc": 0.7319496282036163,
         "precision_at_10pct": 0.06735751295336788,
         "recall_at_10pct": 0.19287833827893175,
         "k": 1930,
@@ -299,19 +304,19 @@
       },
       "ci_95": {
         "pr_auc": {
-          "ci_low": 0.06758691947777921,
-          "ci_high": 0.08995598415468439,
-          "bootstrap_mean": 0.07776280142935357
+          "ci_low": 0.06767678245644972,
+          "ci_high": 0.09008565236618307,
+          "bootstrap_mean": 0.07785516431291362
         },
         "precision_at_10pct": {
           "ci_low": 0.05647668393782383,
-          "ci_high": 0.07928756476683937,
-          "bootstrap_mean": 0.06754766839378237
+          "ci_high": 0.07979274611398963,
+          "bootstrap_mean": 0.06778341968911918
         },
         "recall_at_10pct": {
-          "ci_low": 0.16399656946826757,
-          "ci_high": 0.22395492572531772,
-          "bootstrap_mean": 0.1932444881858218
+          "ci_low": 0.16503534869508454,
+          "ci_high": 0.2242192837534005,
+          "bootstrap_mean": 0.19391348124661556
         },
         "daily_precision_at_10pct": {
           "ci_low": 0.04338883025722841,
@@ -330,43 +335,43 @@
     },
     "c_logistic_full": {
       "validation": {
-        "n": 13400,
-        "late_rate": 0.039029850746268656,
-        "pr_auc": 0.07200267732854111,
-        "roc_auc": 0.6246560522407109,
-        "precision_at_10pct": 0.08880597014925373,
-        "recall_at_10pct": 0.22753346080305928,
-        "k": 1340,
-        "hits": 119,
-        "total_positives": 523,
-        "precision_lift": 2.275334608030593,
-        "daily_precision_at_10pct": 0.09349890430971512,
-        "daily_recall_at_10pct": 0.2447418738049713,
-        "daily_k": 1369,
-        "daily_hits": 128,
-        "daily_days": 66,
-        "daily_alert_rate": 0.10216417910447761
+        "n": 10397,
+        "late_rate": 0.05944022314129076,
+        "pr_auc": 0.11692363016894103,
+        "roc_auc": 0.6491350430269474,
+        "precision_at_10pct": 0.14711538461538462,
+        "recall_at_10pct": 0.24757281553398058,
+        "k": 1040,
+        "hits": 153,
+        "total_positives": 618,
+        "precision_lift": 2.475014002987304,
+        "daily_precision_at_10pct": 0.14165103189493433,
+        "daily_recall_at_10pct": 0.24433656957928804,
+        "daily_k": 1066,
+        "daily_hits": 151,
+        "daily_days": 59,
+        "daily_alert_rate": 0.10252957583918439
       },
       "is_baseline": false
     },
     "d_hist_gradient_boosting": {
       "validation": {
-        "n": 13400,
-        "late_rate": 0.039029850746268656,
-        "pr_auc": 0.0697518165283093,
-        "roc_auc": 0.6454976048570154,
-        "precision_at_10pct": 0.09104477611940298,
-        "recall_at_10pct": 0.2332695984703633,
-        "k": 1340,
-        "hits": 122,
-        "total_positives": 523,
-        "precision_lift": 2.332695984703633,
-        "daily_precision_at_10pct": 0.10153396639883126,
-        "daily_recall_at_10pct": 0.26577437858508607,
-        "daily_k": 1369,
-        "daily_hits": 139,
-        "daily_days": 66,
-        "daily_alert_rate": 0.10216417910447761
+        "n": 10397,
+        "late_rate": 0.05944022314129076,
+        "pr_auc": 0.1108238430728195,
+        "roc_auc": 0.6838031499372375,
+        "precision_at_10pct": 0.13846153846153847,
+        "recall_at_10pct": 0.23300970873786409,
+        "k": 1040,
+        "hits": 144,
+        "total_positives": 618,
+        "precision_lift": 2.3294249439880508,
+        "daily_precision_at_10pct": 0.12851782363977485,
+        "daily_recall_at_10pct": 0.22168284789644013,
+        "daily_k": 1066,
+        "daily_hits": 137,
+        "daily_days": 59,
+        "daily_alert_rate": 0.10252957583918439
       },
       "is_baseline": false
     }

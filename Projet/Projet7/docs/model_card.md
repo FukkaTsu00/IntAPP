@@ -51,24 +51,31 @@ Variables d'entrée du contrat (11 champs, connus à la validation de la command
 | `freight_value` | somme des frais de port des articles |
 | `category` | catégorie traduite en anglais du premier article (plus petit `order_item_id`), limitée aux 30 catégories les plus fréquentes du train ; les autres deviennent `autre` |
 | `seller_past_orders` | nombre de commandes du même vendeur **achetées strictement avant** la commande courante (charge connue, indépendante de l'issue) |
-| `seller_past_late_rate` | proportion de retards parmi les commandes du même vendeur dont **l'issue était connue strictement avant l'achat courant**, c'est-à-dire livrées avant cet instant (`outcome_available_ts < purchase_ts`) ; les commandes encore en transit sont exclues ; 0,0 si aucune issue n'est encore connue |
+| `seller_past_late_rate` | proportion de retards parmi les commandes du même vendeur dont **l'issue était connue strictement avant l'achat courant** (`outcome_available_ts < purchase_ts`) : livraison réelle pour une commande à l'heure, jour suivant la date estimée pour une commande en retard (le retard est constaté sans attendre la livraison effective) ; 0,0 si aucune issue n'est encore connue |
 
 Garanties anti-fuite mises en œuvre :
 
-- `order_delivered_customer_date` sert à construire la cible et un horodatage
-  interne de disponibilité de l'issue (`outcome_available_ts`), utilisé
-  uniquement pour l'historique vendeur et la purge des labels. Il n'entre
-  jamais dans `X` ni dans le bundle de prédiction.
+- `order_delivered_customer_date` sert à construire la cible et, pour les
+  commandes à l'heure, l'horodatage interne de disponibilité de l'issue
+  (`outcome_available_ts`). Pour une commande en retard, cet horodatage est le
+  début du jour suivant la date de livraison estimée. `outcome_available_ts`
+  sert uniquement à l'historique vendeur causal ; il n'entre jamais dans `X`
+  ni dans le bundle de prédiction.
 - `order_delivered_carrier_date`, `order_status`, `order_approved_at`, les avis
   (`review_*`) et les paiements (`payment_*`) ne sont pas chargés comme
   variables.
 - **Historique vendeur causal** : `searchsorted(side="left")` exclut la
-  commande courante, les achats au même horodatage exact et toute livraison
-  survenue au même instant. Un retard n'entre dans `seller_past_late_rate`
-  qu'une fois la livraison effectivement observée avant l'achat évalué.
+  commande courante, les achats au même horodatage exact et toute issue connue
+  au même instant. Une commande à l'heure n'entre dans
+  `seller_past_late_rate` qu'une fois sa livraison effective antérieure à
+  l'achat évalué ; un retard y entre dès le lendemain de sa date estimée.
 - **Purge des labels** : un label n'est utilisé pour entraîner ou sélectionner
-  que si son issue était disponible avant le début de la période évaluée
-  (`filter_outcomes_known_before`).
+  que si sa **date de livraison estimée** (jour calendaire, connue dès l'achat)
+  est strictement antérieure au jour du début de la période évaluée. Le filtre
+  ne dépend ni de la date de livraison réelle ni de l'issue : un retard non
+  encore livré au cutoff mais dont la date estimée est écoulée reste dans
+  l'échantillon (`filter_outcomes_known_before` filtre sur
+  `order_estimated_delivery_date`).
 - Le vocabulaire des catégories est appris uniquement sur les lignes
   d'entraînement utilisées (train-core mature pour la validation, train mature
   pour le test).
@@ -83,38 +90,43 @@ Garanties anti-fuite mises en œuvre :
 1. Découpage chronologique global par date d'achat : 80 % les plus anciens
    (train) / 20 % les plus récents (test).
 2. Dans le train, les 20 % les plus récents (par date d'achat) forment la
-   validation. Un candidat n'apprend qu'avec les lignes du train-core dont
-   l'issue était connue avant le **premier achat de validation**.
-3. La validation ne note les candidats que sur les lignes achetées pendant la
-   validation dont l'issue était connue avant le **début du test**. Cela évite
-   de sélectionner un modèle à partir de résultats qui n'existeraient pas
-   encore au moment du choix. Les commandes encore en transit au début du test
-   sont donc censurées de la validation (d'où un taux de retard mature plus
-   faible que le taux brut de la validation).
+   validation. Un candidat n'apprend qu'avec les lignes du train-core dont la
+   **date de livraison estimée** précède le jour calendaire du **premier achat
+   de validation**. Ce filtre ne dépend pas de l'issue.
+3. La validation ne note les candidats que sur les lignes de validation dont la
+   **date estimée** précède le jour calendaire du **début du test**. Une
+   commande dont le délai promis est écoulé a une issue connue, qu'elle ait été
+   livrée à l'heure ou non ; le filtre n'utilise jamais la date de livraison
+   réelle. Les commandes dont la date estimée n'est pas encore atteinte au
+   cutoff sont exclues des deux périodes (d'où 10 397 lignes de validation sur
+   15 436).
 4. Le modèle retenu maximise la PR-AUC de cette validation mature. Il est
-   réentraîné sur tout le train dont l'issue était connue avant le début du
-   test. Le test n'évalue que ce modèle final et les baselines non entraînées
-   (toujours à l'heure, règle du délai promis) ; les autres candidats ML ne
-   sont pas évalués sur le test.
+   réentraîné sur tout le train dont la **date estimée** précède le jour du
+   début du test. Le test n'évalue que ce modèle final et les baselines non
+   entraînées (toujours à l'heure, règle du délai promis) ; les autres
+   candidats ML ne sont pas évalués sur le test.
 5. La métrique opérationnelle principale est calculée **jour par jour** : pour
    chaque jour calendaire d'achat, les `ceil(10 % × n_j)` commandes les plus
    risquées sont alertées, puis les résultats sont agrégés (micro). L'agrégat
    global « top 10 % toutes périodes confondues » est conservé comme métrique
    secondaire, car il ne reflète pas la capacité quotidienne réelle.
+6. Le jeu de test a été consulté lors de plusieurs itérations de correction :
+   ce n'est plus un holdout vierge et les métriques de test sont exploratoires.
 
 | Partie | Effectif | Taux de retard | Période d'achat |
 |---|---:|---:|---|
 | Train brut | 77 176 | 7,5930 % | 2016-09-15 12:16:38 → 2018-05-26 18:16:57 |
 | Train-core brut | 61 740 | 7,8199 % | 2016-09-15 12:16:38 → 2018-03-20 09:15:24 |
-| Train-core utilisé (labels connus avant validation) | 57 641 | 5,3816 % | 2016-09-15 12:16:38 → 2018-03-16 20:40:54 |
+| Train-core utilisé (date estimée avant validation) | 56 090 | 6,2168 % | 2016-09-15 12:16:38 → 2018-03-07 23:40:22 |
 | Validation brute | 15 436 | 6,6857 % | 2018-03-20 09:16:16 → 2018-05-26 18:16:57 |
-| Validation mature au début du test | 13 400 | 3,9030 % | 2018-03-20 09:16:16 → 2018-05-24 18:56:59 |
-| Train complet utilisé (labels connus avant test) | 75 128 | 7,1065 % | 2016-09-15 12:16:38 → 2018-05-24 18:56:59 |
+| Validation mature (date estimée avant test) | 10 397 | 5,9440 % | 2018-03-20 09:16:16 → 2018-05-17 22:30:34 |
+| Train complet utilisé (date estimée avant test) | 72 135 | 7,5497 % | 2016-09-15 12:16:38 → 2018-05-17 22:30:34 |
 | Test | 19 294 | 3,4933 % | 2018-05-26 18:18:03 → 2018-08-29 15:00:37 |
 
-La baisse du taux de retard entre le train et le test, et la censure des
-livraisons encore en transit au début du test, sont des limites importantes :
-les périodes ne sont pas échangeables.
+La baisse du taux de retard entre le train et le test et la purge par date
+estimée (les commandes dont le délai promis n'était pas encore écoulé au cutoff
+sont exclues, indépendamment de l'issue) sont des limites importantes : les
+périodes ne sont pas échangeables.
 
 ## 5. Modèles et baselines
 
@@ -130,18 +142,18 @@ les périodes ne sont pas échangeables.
 
 ## 6. Résultats
 
-### Validation mature (13 400 commandes, taux de retard 3,9030 %, 66 jours)
+### Validation mature (10 397 commandes, taux de retard 5,9440 %, 59 jours)
 
 | Modèle | PR-AUC | Précision@10 % globale | Précision quotidienne@10 % | Rappel quotidien@10 % |
 |---|---:|---:|---:|---:|
-| `a_always_on_time` | 0,0390 | 0,0000 | 0,0000 | 0,0000 |
-| `e_rule_promised_days` | 0,0362 | 0,0239 | 0,0263 | 0,0688 |
-| **`b_small_logistic`** (retenu) | **0,1027** | **0,1157** | **0,1096** | **0,2868** |
-| `c_logistic_full` | 0,0720 | 0,0888 | 0,0935 | 0,2447 |
-| `d_hist_gradient_boosting` | 0,0698 | 0,0910 | 0,1015 | 0,2658 |
+| `a_always_on_time` | 0,0594 | 0,0000 | 0,0000 | 0,0000 |
+| `e_rule_promised_days` | 0,0520 | 0,0413 | 0,0328 | 0,0566 |
+| **`b_small_logistic`** (retenu) | **0,1602** | **0,1904** | **0,1811** | **0,3123** |
+| `c_logistic_full` | 0,1169 | 0,1471 | 0,1417 | 0,2443 |
+| `d_hist_gradient_boosting` | 0,1108 | 0,1385 | 0,1285 | 0,2217 |
 
 Sélection : `b_small_logistic` maximise la PR-AUC de validation mature
-(0,1027). Les candidates `c` et `d` utilisent plus de variables mais
+(0,1602). Les candidats `c` et `d` utilisent plus de variables mais
 généralisent moins bien sur cette validation.
 
 ### Test (19 294 commandes, 674 retards, taux 3,4933 %, 96 jours)
@@ -151,10 +163,10 @@ Seuls le modèle retenu et les baselines non entraînées sont évalués sur le 
 | Modèle | PR-AUC | Précision@10 % globale | Précision quotidienne@10 % | Rappel quotidien@10 % | Alertes correctes / capacité quotidienne |
 |---|---:|---:|---:|---:|---:|
 | `a_always_on_time` | 0,0349 | 0,0000 | 0,0000 | 0,0000 | 0 / 1 975 |
-| `e_rule_promised_days` | 0,1203 | 0,1430 | **0,0805** | **0,2359** | 159 / 1 975 |
-| **`b_small_logistic`** (retenu) | **0,0767** | **0,0674** | **0,0542** | **0,1588** | **107 / 1 975** |
+| `e_rule_promised_days` | **0,1203** | **0,1430** | **0,0805** | **0,2359** | 159 / 1 975 |
+| `b_small_logistic` (retenu) | 0,0768 | 0,0674 | 0,0542 | 0,1588 | 107 / 1 975 |
 
-- Capacité quotidienne : 1 975 alertes sur 96 jours (10,24 % des commandes, car
+- Capacité quotidienne : 1 975 alertes sur 96 jours (10,25 % des commandes, car
   chaque jour a au moins une alerte) ; le top 10 % global porte sur 1 930
   commandes. Le rappel global du modèle retenu est 0,1929 (130 / 674).
 - **Critère d'acceptation** : précision **quotidienne**@10 % ≥ 2 × taux de
@@ -165,18 +177,22 @@ Seuls le modèle retenu et les baselines non entraînées sont évalués sur le 
   **non pré-enregistré** avant l'expérimentation ; aucun archivage ne permet
   de prouver une définition antérieure aux résultats.
 - **La règle simple passe le seuil sur le test** (0,0805 ≥ 0,0699, pooled
-  0,1430) mais échoue en validation (PR-AUC 0,0362, sous le hasard 0,0390 ;
-  précision quotidienne 0,0263). Le signe de la relation entre délai promis et
-  retard s'inverse donc entre validation et test : c'est une dérive majeure,
-  pas une preuve que la règle est meilleure.
+  0,1430) mais reste sous le hasard en validation après correction de la purge
+  (PR-AUC 0,0520 sous 0,0594 ; précision quotidienne 0,0328). L'inversion du
+  signal entre délai promis et retard entre validation et test est donc
+  toujours observée après la correction : c'est une dérive majeure, pas une
+  preuve que la règle est meilleure.
+- **Test réutilisé** : le jeu de test a été inspecté au cours de plusieurs
+  itérations de correction ; ces métriques sont exploratoires et ne doivent pas
+  servir à resélectionner le modèle.
 
 Intervalles de confiance bootstrap à 95 % (1 000 itérations ; par jours entiers
 pour les métriques quotidiennes) sur le test :
 
 | Modèle | Métrique | Estimation | IC 95 % |
 |---|---|---:|---|
-| `b_small_logistic` | PR-AUC | 0,0767 | [0,0676 ; 0,0900] |
-| `b_small_logistic` | Précision@10 % globale | 0,0674 | [0,0565 ; 0,0793] |
+| `b_small_logistic` | PR-AUC | 0,0768 | [0,0677 ; 0,0901] |
+| `b_small_logistic` | Précision@10 % globale | 0,0674 | [0,0565 ; 0,0798] |
 | `b_small_logistic` | Précision quotidienne@10 % | 0,0542 | [0,0434 ; 0,0654] |
 | `b_small_logistic` | Rappel quotidien@10 % | 0,1588 | [0,1221 ; 0,2054] |
 | `e_rule_promised_days` | Précision quotidienne@10 % | 0,0805 | [0,0534 ; 0,1116] |
@@ -202,7 +218,7 @@ base pour un futur protocole de validation glissante / réentraînement.
 - Entraînement : `uv run python -m retard.train` depuis `Projet/Projet7`.
 - Artefacts générés : `models/model.joblib`, `results/metrics.json`,
   `results/sample_orders.json`.
-- Tests : `uv run pytest -q` → **64 tests**. La CI GitHub `Projet7 CI` existe
+- Tests : `uv run pytest -q` → **69 tests**. La CI GitHub `Projet7 CI` existe
   et exécute `uv sync --frozen` puis `uv run pytest -q` ; son état se consulte
   sur la page Actions du commit, il n'est pas recopié ici.
 - Suivi MLflow local dans `mlflow.db` et `mlruns/` (groupe `mlops`, ignorés par
@@ -229,9 +245,10 @@ base pour un futur protocole de validation glissante / réentraînement.
 - Le système alerte et classe ; il ne décide pas à la place du responsable des
   expéditions. Un vendeur pourrait allonger ses délais promis pour paraître
   moins risqué : un contrôle qualité humain reste nécessaire.
-- L'API est protégée par `X-API-Key` (clé de développement à remplacer). Le
-  traitement ML et l'assistant RAG (Ollama local uniquement) ne transmettent
-  aucune donnée à un service externe.
+- L'API est protégée par `X-API-Key` ; `RETARD_API_KEY` doit être définie et
+  non vide, sans clé par défaut (l'API refuse de démarrer sinon). Le traitement
+  ML et l'assistant RAG (Ollama local uniquement) ne transmettent aucune
+  donnée à un service externe.
 
 ## 9. Suivi en production recommandé
 

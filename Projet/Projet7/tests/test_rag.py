@@ -151,6 +151,14 @@ def test_hybrid_retrieval_uses_local_embeddings(tmp_path, monkeypatch):
     assert result["sources"][0]["source"] == "priorisation.md"
 
 
+def test_eval_rag_counts_refusal_separately():
+    from scripts.eval_rag import is_refusal
+
+    assert is_refusal("Je ne trouve pas cette information dans les procédures.")
+    assert is_refusal("  je ne trouve pas cette information dans les procédures. ")
+    assert not is_refusal("Les 10 % les plus risquées sont alertées.")
+
+
 def test_empty_question_is_rejected(tmp_path):
     corpus = _tiny_corpus(tmp_path)
     assistant = RagAssistant(corpus, use_embeddings=False, use_llm=False)

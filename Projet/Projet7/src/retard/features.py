@@ -164,15 +164,18 @@ def add_seller_history(
     - `seller_past_orders` : nombre de commandes du même vendeur achetées
       strictement avant t (charge connue, sans utiliser leur issue) ;
     - `seller_past_late_rate` : proportion de retards parmi les commandes du
-      vendeur dont l'issue était **connue strictement avant t**, c'est-à-dire
-      effectivement livrées avant t (`outcome_available_ts < t`). Une commande
-      antérieure mais encore en cours de livraison n'entre ni au numérateur ni
-      au dénominateur (0.0 si aucune issue n'est encore connue).
+      vendeur dont l'issue était **connue strictement avant t**
+      (`outcome_available_ts < t`). Pour une commande à l'heure, l'issue est
+      connue à sa livraison effective ; pour une commande en retard, elle est
+      connue dès le lendemain de la date estimée (et non à sa livraison réelle,
+      qui peut survenir beaucoup plus tard). Une commande antérieure dont
+      l'issue n'est pas encore connue n'entre ni au numérateur ni au
+      dénominateur (0.0 si aucune issue n'est encore connue).
 
     `searchsorted(side="left")` exclut la commande courante, les achats du même
-    horodatage et toute livraison survenue au même instant : ni le résultat
-    futur de la commande courante ni celui de commandes non encore livrées
-    n'entrent dans les variables.
+    horodatage et toute issue connue au même instant : ni le résultat futur de
+    la commande courante ni celui de commandes non encore observables n'entrent
+    dans les variables.
     """
     if outcome_ts_col not in df.columns:
         raise ValueError(

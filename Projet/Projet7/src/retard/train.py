@@ -5,19 +5,25 @@ Protocole sans fuite (labels comme variables) :
    et 20 % les plus récentes (test).
 2. Dans le train, les 20 % les plus récentes (par date d'achat) servent de
    validation. Un modèle candidat n'apprend qu'avec les commandes du train-core
-   dont l'issue était connue AVANT la première validation (`outcome_available_ts
-   < premier achat de validation`).
-3. La validation ne note les candidats que sur les commandes dont l'issue était
-   connue AVANT le début du test : au moment de choisir le modèle, on ne peut
-   pas utiliser des résultats encore inconnus. Le modèle retenu maximise la
-   PR-AUC de cette validation mature.
-4. Le modèle choisi est réentraîné sur tout le train dont l'issue était connue
-   avant le début du test, puis évalué sur le test. Le test n'évalue que ce
-   modèle final et les baselines (toujours à l'heure, règle du délai promis) ;
-   les autres candidats ML ne touchent pas au test.
+   dont la date de livraison estimée est antérieure au jour du premier achat de
+   validation. Ce filtre ne dépend que de la date promise (connue à l'achat) :
+   une commande dont le jour promis est passé a une issue connue, livrée à
+   l'heure ou non, ce qui évite d'écarter les retards livrés tardivement.
+3. La validation ne note les candidats que sur les commandes dont la date
+   estimée précède le jour du début du test : au moment de choisir le modèle,
+   seuls les labels déjà observables sont utilisés. Le modèle retenu maximise
+   la PR-AUC de cette validation disponible.
+4. Le modèle choisi est réentraîné sur tout le train dont la date estimée
+   précède le jour du début du test, puis évalué sur le test. Le test n'évalue
+   que ce modèle final et les baselines (toujours à l'heure, règle du délai
+   promis) ; les autres candidats ML ne touchent pas au test.
 5. La métrique opérationnelle est calculée jour par jour (top 10 % de chaque
    journée d'achat) en plus de l'agrégat global. Les essais sont enregistrés
    dans MLflow si la dépendance est disponible.
+
+Le jeu de test a été consulté lors de plusieurs itérations de correction du
+projet : ce n'est plus un holdout vierge, les scores de test sont donc
+exploratoires et ne servent pas à resélectionner le modèle.
 """
 
 from __future__ import annotations
@@ -370,7 +376,8 @@ def run(
 
     print("Chargement et jointure des données Olist...")
     # L'horodatage de disponibilité de l'issue sert à l'historique vendeur
-    # causal et à la purge des labels ; il n'entre jamais dans X.
+    # causal ; il n'entre jamais dans X. La date estimée sert uniquement à
+    # purger les labels (critère indépendant de l'issue).
     dataset = build_orders_dataset(data_dir, include_outcome_time=True)
     print(f"Commandes livrées avec articles et dates: {len(dataset)}")
     print(f"Taux de retard global: {dataset[config.TARGET].mean():.4%}")
@@ -378,9 +385,15 @@ def run(
     print("Construction des variables (sans fuite)...")
     features_df = build_features(dataset, data_dir=data_dir)
     outcome_times = dataset.set_index("order_id")["outcome_available_ts"]
+    estimated_times = dataset.set_index("order_id")[
+        "order_estimated_delivery_date"
+    ]
     features_df = features_df.copy()
     features_df["outcome_available_ts"] = features_df["order_id"].map(
         outcome_times
+    )
+    features_df["order_estimated_delivery_date"] = features_df["order_id"].map(
+        estimated_times
     )
 
     raw_train, raw_test = temporal_split(features_df)
@@ -391,7 +404,9 @@ def run(
     test_start = raw_test["purchase_ts"].min()
 
     # Purge temporelle des labels : on n'apprend et ne sélectionne qu'avec des
-    # issues déjà connues au début de la période évaluée.
+    # dates estimées écoulées au début de la période évaluée. Ce critère ne
+    # regarde pas la date de livraison réelle : les retards non encore livrés
+    # au cutoff restent dans l'échantillon.
     train_core_rows = filter_outcomes_known_before(
         raw_train_core, validation_start
     )
@@ -596,8 +611,12 @@ def run(
             "validation_start": str(validation_start),
             "test_start": str(test_start),
             "purge_rule": (
-                "un label n'est utilisé pour entraîner/sélectionner que si "
-                "outcome_available_ts < début de la période évaluée"
+                "un label n'est utilisé pour entraîner/sélectionner que si la "
+                "date de livraison estimée précède le jour calendaire du début "
+                "de la période évaluée ; filtre indépendant de l'issue"
+            ),
+            "purge_criterion": (
+                "order_estimated_delivery_date.dt.normalize() < cutoff.dt.normalize()"
             ),
             "train": _split_info(raw_train),
             "train_core": _split_info(raw_train_core),
@@ -616,9 +635,17 @@ def run(
             "protocol": (
                 "Découpage temporel 80/20 ; dans le train, les 20 % les plus "
                 "récents par achat servent de validation. Purge des labels par "
-                "date de livraison connue. Sélection sur PR-AUC de validation "
-                "mature ; réentraînement sur tout le train mature ; test "
-                "réservé au modèle retenu et aux baselines."
+                "date de livraison estimée (indépendante de l'issue). Sélection "
+                "sur PR-AUC de validation disponible ; réentraînement sur tout "
+                "le train purgé ; test réservé au modèle retenu et aux baselines."
+            ),
+        },
+        "evaluation_caveats": {
+            "test_reused": True,
+            "note": (
+                "Le jeu de test a été consulté lors de plusieurs itérations de "
+                "correction ; les métriques de test sont exploratoires et ne "
+                "doivent pas servir à resélectionner le modèle."
             ),
         },
         "features": FEATURE_COLUMNS,
