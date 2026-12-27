@@ -34,7 +34,9 @@ VALIDATION_FRACTION = 0.2
 # Politique opérationnelle : alerter sur les 10 % de commandes les plus risquées.
 TOP_FRACTION = 0.10
 
-# Critère d'acceptation : précision@10 % >= 2 x taux de retard du test.
+# Critère d'acceptation opérationnel : précision quotidienne@10 % (top 10 %
+# appliqué chaque jour) >= 2 x taux de retard du test. L'agrégat global est
+# conservé comme métrique secondaire, pas comme critère.
 ACCEPTANCE_MULTIPLIER = 2.0
 
 # Catégories conservées telles quelles ; les autres deviennent "autre".

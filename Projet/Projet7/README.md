@@ -8,22 +8,47 @@ les 10 % les plus risquées.
 Étude de conception : [`etude_conception_projet7_retard_livraison.md`](etude_conception_projet7_retard_livraison.md)
 Fiche modèle : [`docs/model_card.md`](docs/model_card.md)
 
-## Résultats (jeu de test temporel, 19 294 commandes)
+## Résultats (protocole temporel purgé, test réservé au modèle retenu + baselines)
 
-| Modèle | PR-AUC | Précision@10 % | Rappel@10 % | ROC-AUC |
-|---|---:|---:|---:|---:|
-| a_always_on_time (baseline) | 0,0349 | 0,0000 | 0,0000 | 0,5000 |
-| **b_small_logistic (retenu)** | **0,0807** | **0,0772** | **0,2211** | **0,7402** |
-| c_logistic_full | 0,0684 | 0,0725 | 0,2077 | 0,6960 |
-| d_hist_gradient_boosting | 0,0750 | 0,0762 | 0,2181 | 0,6721 |
+Le taux de retard du test est de **3,4933 %** (674 retards / 19 294 commandes),
+soit un seuil d'acceptation de **0,0699** (2 × 3,4933 %).
 
-- Split temporel 80/20 (77 176 train / 19 294 test), validation sur les 20 %
-  les plus récents du train, réentraînement sur tout le train et **évaluation
-  unique** sur le test.
-- Critère d'acceptation : précision@10 % ≥ 2 × taux de retard du test
-  (2 × 0,0349 = 0,0699). Obtenu : 0,0772 → **critère rempli**.
-- Détail des variables, garanties anti-fuite, IC bootstrap et limites :
-  [`docs/model_card.md`](docs/model_card.md).
+| Modèle | Validation mature PR-AUC | Validation précision quotidienne@10 % | Test PR-AUC | Test précision quotidienne@10 % | Test rappel quotidien@10 % |
+|---|---:|---:|---:|---:|---:|
+| `a_always_on_time` (baseline, 0 alerte) | 0,0390 | 0,0000 | 0,0349 | 0,0000 | 0,0000 |
+| `e_rule_promised_days` (baseline règle) | 0,0362 | 0,0263 | 0,1203 | 0,0805 | 0,2359 |
+| `b_small_logistic` (**retenu**, 4 variables / 11) | **0,1027** | **0,1096** | 0,0767 | 0,0542 | 0,1588 |
+| `c_logistic_full` | 0,0720 | 0,0935 | non évalué | non évalué | non évalué |
+| `d_hist_gradient_boosting` | 0,0698 | 0,1015 | non évalué | non évalué | non évalué |
+
+- **Découpage** : 80/20 temporel par date d'achat (77 176 train / 19 294 test).
+  Dans le train, les 20 % les plus récents servent de validation. Les labels
+  sont purgés par `outcome_available_ts < début de la période évaluée` :
+  57 641 lignes de train-core (sur 61 740) pour entraîner les candidats,
+  13 400 lignes de validation matures (sur 15 436) pour sélectionner, et
+  75 128 lignes de train (sur 77 176) pour réentraîner le modèle final.
+- **Sélection** : `b_small_logistic` maximise la PR-AUC de validation mature
+  (0,1027). Les candidats non retenus ne sont pas évalués sur le test.
+- **Critère d'acceptation (quotidien)** : précision quotidienne@10 % ≥ 2 ×
+  taux de retard du test. Obtenu pour le modèle retenu : **0,0542** (107 alertes
+  correctes / 1 975 alertes) contre **0,0699** requis → **critère NON rempli**.
+  L'agrégat global (pooled) donne 0,0674 (130 / 1 930), également sous le seuil.
+  L'IC bootstrap 95 % par jour de la précision quotidienne est
+  **[0,0434 ; 0,0654]**, entièrement sous le seuil.
+- **Baseline règle** : la règle simple « délai promis le plus court = plus
+  risqué » (score = −`promised_days`, sans apprentissage) est faible en
+  validation (PR-AUC 0,0362) mais obtient sur le test une précision
+  quotidienne@10 % de 0,0805 (159 / 1 975) et pooled 0,1430 (276 / 1 930).
+  Elle passe le seuil sur ce test alors que le modèle sélectionné échoue : le
+  protocole de sélection ne peut pas choisir la règle sur la seule validation.
+  C'est un signal de dérive temporelle à investiguer avant tout déploiement.
+- **Variables utilisées** : le modèle retenu n'utilise que 4 des 11 champs du
+  contrat (`promised_days`, `distance_km`, `weight_g`, `freight_value`) ; les
+  7 autres (`purchase_weekday`, `purchase_month`, `volume_cm3`, `price`,
+  `category`, `seller_past_orders`, `seller_past_late_rate`) sont inutilisés
+  par ce candidat. Les modèles `c` et `d` les exploitent mais font moins bien
+  en validation.
+- Détail du protocole, IC bootstrap et limites : [`docs/model_card.md`](docs/model_card.md).
 
 ## Architecture
 
@@ -36,8 +61,12 @@ CSV Olist (DVC) → construction des variables → entraînement + validation
 
 - **Côté modèle** : `src/retard/data.py`, `features.py`, `evaluate.py`,
   `train.py`. Aucune colonne de livraison réelle, de transporteur, de statut,
-  d'avis ou de paiement n'entre dans `X` ; l'historique vendeur n'utilise que
-  les commandes strictement antérieures.
+  d'avis ou de paiement n'entre dans `X`. L'historique vendeur est causal :
+  `seller_past_orders` compte les achats strictement antérieurs et
+  `seller_past_late_rate` ne regarde que les issues **déjà connues** avant
+  l'achat courant (`outcome_available_ts < purchase_ts`), jamais les commandes
+  encore en transit. Les labels d'entraînement sont purgés de la même façon
+  avant chaque période évaluée.
 - **Côté application** : contrat d'entrée/sortie (`contract.py`, `predict.py`),
   API (`api/`), interface (`ui/app.py`), tests, Docker.
 - **Bonus RAG** : `src/retard/rag.py`, corpus `docs/procedures/`, onglet dédié
@@ -68,6 +97,11 @@ CSV Olist (DVC) → construction des variables → entraînement + validation
 }
 ```
 
+Le modèle retenu `b_small_logistic` n'exploite que 4 des 11 colonnes du
+contrat (`promised_days`, `distance_km`, `weight_g`, `freight_value`) ; les 7
+autres restent acceptées par l'API/UI mais ont un coefficient nul dans ce
+candidat.
+
 `Predictor` (`src/retard/predict.py`) construit un DataFrame pandas avec les
 colonnes du contrat et appelle `predict_proba` ; toute la préparation
 (imputation, standardisation, encodage one-hot) est dans le pipeline sklearn.
@@ -82,10 +116,12 @@ uv sync
 uv run pytest -q
 ```
 
-Résultat attendu : **58 tests passent** (contrat, données, variables,
-évaluation, entraînement sur petit jeu synthétique, prédiction, API, sécurité,
-interface, RAG). La CI GitHub `Projet7 CI` exécute `uv sync --frozen` puis
-`uv run pytest -q` sur chaque modification de `Projet/Projet7/**`.
+Résultat attendu : **64 tests passent** (contrat, données, variables,
+évaluation quotidienne/agrégée, entraînement sur petit jeu synthétique,
+prédiction, API, sécurité, interface, RAG). La CI GitHub `Projet7 CI`
+exécute `uv sync --frozen` puis `uv run pytest -q` sur chaque modification de
+`Projet/Projet7/**`. Aucun statut de CI n'est revendiqué dans ce fichier :
+vérifier l'onglet Actions du dépôt pour le commit courant.
 
 Groupes de dépendances optionnels :
 
@@ -192,10 +228,10 @@ Projet7/
 ├── src/retard/
 │   ├── config.py                # chemins, paramètres, cible, RAG, MLflow
 │   ├── contract.py              # 11 champs, bornes, normalisation
-│   ├── data.py                  # chargement, jointures, cible, split temporel
-│   ├── features.py              # variables sans fuite + historique vendeur
-│   ├── evaluate.py              # PR-AUC, précision/rappel@10 %, bootstrap
-│   ├── train.py                 # candidats, validation, test unique, MLflow
+│   ├── data.py                  # chargement, jointures, cible, split temporel, purge des labels
+│   ├── features.py              # variables sans fuite + historique vendeur causal (issues connues)
+│   ├── evaluate.py              # PR-AUC, précision/rappel@10 % global et quotidien, bootstrap par jour
+│   ├── train.py                 # candidats + règle baseline, validation mature, test réservé
 │   ├── predict.py               # chargement du bundle et prédiction
 │   ├── rag.py                   # assistant procédures (embeddings + LLM local)
 │   └── api/                     # FastAPI (schémas, sécurité, routes)
@@ -205,7 +241,7 @@ Projet7/
 ├── scripts/eval_rag.py          # évaluation rapide du RAG (6 questions)
 ├── models/                      # model.joblib (gitignoré)
 ├── dvc.yaml / dvc.lock / .dvc/  # pipeline et cache DVC local
-├── tests/                       # 58 tests pytest
+├── tests/                       # 64 tests pytest
 ├── Dockerfile / compose.yaml / .env.example
 └── README.md
 ```
@@ -215,10 +251,21 @@ Projet7/
 - Olist est une marketplace brésilienne (2016–2018) : le modèle ne se
   transfère pas tel quel à un autre entrepôt ou pays ; une dérive du taux de
   retard est observable sur la période test.
-- La précision@10 % reste modeste (7,7 %) et le rappel limité (22 %) :
-  l'alerte sert à prioriser un contrôle humain, pas à décider seule.
+- **Critère d'acceptation non rempli** après correction de la fuite et
+  évaluation quotidienne : précision quotidienne@10 % de 5,4 % contre 7,0 %
+  requis (IC 95 % [4,3 % ; 6,5 %]). Le modèle ne doit pas être déployé tel
+  quel ; il est conservé comme artefact d'étude reproductible.
+- Le baseline règle (`-promised_days`) fait mieux que le modèle sur ce test
+  (précision quotidienne@10 % 8,1 %, pooled 14,3 %) mais s'effondre en
+  validation : le signal du délai promis change de sens entre périodes, ce qui
+  interdit de le déployer sans validation glissante récente.
+- Le modèle retenu n'utilise que 4 des 11 variables du contrat ; les 7 autres
+  sont ignorées par `b_small_logistic` (les candidats `c` et `d` les testent
+  mais ont une PR-AUC de validation plus faible).
 - Commande multi-articles : montants agrégés, vendeur et catégorie du premier
   article retenus (choix déterministe documenté).
+- Seules les commandes livrées sont modélisées ; les annulées ou sans date de
+  livraison sont hors périmètre.
 - L'assistant RAG répond uniquement à partir du corpus local
   `docs/procedures/` ; hors de ce corpus, il indique qu'il ne sait pas.
 - Sans Ollama local, l'assistant fonctionne en mode extractif (pas de

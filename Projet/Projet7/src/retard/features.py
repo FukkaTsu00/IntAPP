@@ -156,40 +156,83 @@ def add_seller_history(
     target_col: str = config.TARGET,
     ts_col: str = "purchase_ts",
     seller_col: str = "seller_id",
+    outcome_ts_col: str = "outcome_available_ts",
 ) -> pd.DataFrame:
-    """Historique vendeur calculé uniquement sur les commandes STRICTEMENT antérieures.
+    """Historique vendeur strictement disponible à l'instant de la prédiction.
 
-    Pour chaque commande :
-    - `seller_past_orders` : nombre de commandes du même vendeur achetées avant ;
-    - `seller_past_late_rate` : proportion de retards parmi ces commandes passées
-      (0.0 s'il n'y a aucun antécédent).
+    Pour chaque commande achetée à l'instant t :
+    - `seller_past_orders` : nombre de commandes du même vendeur achetées
+      strictement avant t (charge connue, sans utiliser leur issue) ;
+    - `seller_past_late_rate` : proportion de retards parmi les commandes du
+      vendeur dont l'issue était **connue strictement avant t**, c'est-à-dire
+      effectivement livrées avant t (`outcome_available_ts < t`). Une commande
+      antérieure mais encore en cours de livraison n'entre ni au numérateur ni
+      au dénominateur (0.0 si aucune issue n'est encore connue).
 
-    La recherche par `searchsorted(side="left")` exclut la commande courante et
-    toutes celles du même horodatage : aucune information future n'entre dans X.
+    `searchsorted(side="left")` exclut la commande courante, les achats du même
+    horodatage et toute livraison survenue au même instant : ni le résultat
+    futur de la commande courante ni celui de commandes non encore livrées
+    n'entrent dans les variables.
     """
+    if outcome_ts_col not in df.columns:
+        raise ValueError(
+            f"Colonne {outcome_ts_col!r} requise pour l'historique vendeur "
+            "sans fuite (horodatage de disponibilité de l'issue)."
+        )
     df = df.copy()
     n = len(df)
     past_orders = np.zeros(n, dtype=np.int64)
+    past_known = np.zeros(n, dtype=np.int64)
     past_late = np.zeros(n, dtype=np.int64)
 
     for _, group_index in df.groupby(seller_col, sort=False).groups.items():
         group = df.loc[group_index]
-        timestamps = group[ts_col].to_numpy(dtype="datetime64[ns]").astype("int64")
-        order = np.argsort(timestamps, kind="mergesort")
-        sorted_timestamps = timestamps[order]
-        sorted_target = group[target_col].to_numpy(dtype=np.int64)[order]
+        purchase_ns = (
+            pd.to_datetime(group[ts_col])
+            .to_numpy(dtype="datetime64[ns]")
+            .astype("int64")
+        )
+        outcome_ts = pd.to_datetime(group[outcome_ts_col], errors="coerce")
+        # Une issue n'est utilisable que si la livraison a eu lieu après
+        # l'achat (cohérence) et qu'elle est datée.
+        available_mask = (
+            outcome_ts.notna()
+            & group[ts_col].notna()
+            & (outcome_ts >= pd.to_datetime(group[ts_col]))
+        )
+        available_times = (
+            outcome_ts[available_mask]
+            .to_numpy(dtype="datetime64[ns]")
+            .astype("int64")
+        )
+        available_targets = group.loc[
+            available_mask, target_col
+        ].to_numpy(dtype=np.int64)
+        order_out = np.argsort(available_times, kind="mergesort")
+        sorted_out_times = available_times[order_out]
+        sorted_out_targets = available_targets[order_out]
+        cumulative_late = np.concatenate([[0], np.cumsum(sorted_out_targets)])
+
+        order = np.argsort(purchase_ns, kind="mergesort")
         sorted_index = group.index.to_numpy()[order]
+        sorted_purchase = purchase_ns[order]
+        # Achats strictement antérieurs (même horodatage exclu).
+        counts_orders = np.searchsorted(
+            sorted_purchase, sorted_purchase, side="left"
+        )
+        # Issues dont la livraison est strictement antérieure à l'achat courant.
+        known_counts = np.searchsorted(
+            sorted_out_times, sorted_purchase, side="left"
+        )
+        late_counts = cumulative_late[known_counts]
 
-        counts = np.searchsorted(sorted_timestamps, sorted_timestamps, side="left")
-        cumulative_late = np.concatenate([[0], np.cumsum(sorted_target)])
-        late = cumulative_late[counts]
-
-        past_orders[sorted_index] = counts
-        past_late[sorted_index] = late
+        past_orders[sorted_index] = counts_orders
+        past_known[sorted_index] = known_counts
+        past_late[sorted_index] = late_counts
 
     df["seller_past_orders"] = past_orders
     df["seller_past_late_rate"] = np.where(
-        past_orders > 0, past_late / np.maximum(past_orders, 1), 0.0
+        past_known > 0, past_late / np.maximum(past_known, 1), 0.0
     )
     return df
 
@@ -205,6 +248,8 @@ def build_features(
     Retourne `order_id`, `purchase_ts`, `seller_id`, la cible `retard` (pour
     l'entraînement uniquement) et les colonnes de `FEATURE_COLUMNS`. Les dates
     de livraison réelle / transporteur et le statut ne sont jamais retournés.
+    `outcome_available_ts` est uniquement consommé pour calculer l'historique
+    vendeur sans fuite puis omis du résultat.
     """
     df = (
         dataset.sort_values("order_purchase_timestamp", kind="mergesort")

@@ -2,7 +2,7 @@
 
 ## Historique vendeur
 
-Pour chaque commande, l'historique du vendeur est calculé uniquement sur les commandes strictement antérieures à la date d'achat de la commande courante. Les commandes du même vendeur achetées au même horodatage exact sont exclues de son historique, car leur issue n'est pas connue avant la décision. Les variables concernées sont le nombre de commandes passées du vendeur et le taux de retard parmi ces commandes passées.
+Pour chaque commande, l'historique du vendeur est calculé uniquement avec des informations connues avant l'achat de la commande courante. Le nombre de commandes passées compte les achats strictement antérieurs du même vendeur ; les commandes du même vendeur achetées au même horodatage exact sont exclues. Le taux de retard passé ne compte que les commandes du vendeur dont l'issue était déjà connue avant l'achat courant, c'est-à-dire effectivement livrées avant cet instant. Une commande antérieure encore en transit est exclue du taux, car son retard ou son respect du délai n'est pas encore observable à la décision. Si aucune issue n'est encore connue, le taux vaut zéro.
 
 ## Variables autorisées
 
@@ -10,7 +10,7 @@ Le modèle utilise uniquement des informations disponibles à la validation de l
 
 ## Variables interdites
 
-Les dates de livraison réelle, de remise au transporteur et d'approbation du paiement, le statut final de la commande, les avis clients et les données de paiement ne doivent jamais entrer dans les variables du modèle. Elles ne sont utilisées que pour construire la cible de retard ou sont totalement écartées.
+La date de livraison réelle sert à construire la cible et l'horodatage de disponibilité de l'issue ; le taux de retard passé d'un vendeur n'utilise que les issues déjà livrées avant l'achat courant. La date de remise au transporteur, la date de livraison réelle, le statut final, les avis clients et les données de paiement ne doivent jamais entrer directement dans les variables du modèle. Le nombre de commandes passées d'un vendeur ne dépend pas de l'issue.
 
 ## Contrôle d'un vendeur à risque
 

@@ -1,14 +1,23 @@
 """Entraînement des baselines et modèles candidats, évaluation temporelle.
 
-Protocole sans fuite :
+Protocole sans fuite (labels comme variables) :
 1. Découpage temporel global : 80 % des commandes les plus anciennes (train)
    et 20 % les plus récentes (test).
-2. Dans le train, la partie la plus récente (20 %) sert de validation pour
-   choisir le modèle (métrique principale : PR-AUC de validation).
-3. Le modèle choisi est réentraîné sur tout le train puis évalué UNE SEULE
-   FOIS sur le test. Les autres candidats sont aussi évalués sur le test pour
-   comparaison, sans influencer la sélection.
-4. Les essais sont enregistrés dans MLflow si la dépendance est disponible.
+2. Dans le train, les 20 % les plus récentes (par date d'achat) servent de
+   validation. Un modèle candidat n'apprend qu'avec les commandes du train-core
+   dont l'issue était connue AVANT la première validation (`outcome_available_ts
+   < premier achat de validation`).
+3. La validation ne note les candidats que sur les commandes dont l'issue était
+   connue AVANT le début du test : au moment de choisir le modèle, on ne peut
+   pas utiliser des résultats encore inconnus. Le modèle retenu maximise la
+   PR-AUC de cette validation mature.
+4. Le modèle choisi est réentraîné sur tout le train dont l'issue était connue
+   avant le début du test, puis évalué sur le test. Le test n'évalue que ce
+   modèle final et les baselines (toujours à l'heure, règle du délai promis) ;
+   les autres candidats ML ne touchent pas au test.
+5. La métrique opérationnelle est calculée jour par jour (top 10 % de chaque
+   journée d'achat) en plus de l'agrégat global. Les essais sont enregistrés
+   dans MLflow si la dépendance est disponible.
 """
 
 from __future__ import annotations
@@ -29,8 +38,12 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from . import config
-from .data import build_orders_dataset, temporal_split
-from .evaluate import bootstrap_ci, evaluate_scores
+from .data import (
+    build_orders_dataset,
+    filter_outcomes_known_before,
+    temporal_split,
+)
+from .evaluate import bootstrap_ci, daily_capacity, evaluate_scores
 from .features import (
     FEATURE_COLUMNS,
     NUMERIC_FEATURES,
@@ -131,19 +144,33 @@ def build_hist_gradient_boosting() -> Pipeline:
     )
 
 
-CANDIDATES = {
+# Baselines non entraînés.
+BASELINES = {
     "a_always_on_time": None,
+    "e_rule_promised_days": "rule",
+}
+
+# Modèles candidats sélectionnables sur la validation.
+CANDIDATES = {
     "b_small_logistic": build_small_logistic,
     "c_logistic_full": build_full_logistic,
     "d_hist_gradient_boosting": build_hist_gradient_boosting,
 }
 
-# Le baseline (a) sert de référence, pas de modèle à déployer.
-SELECTABLE_MODELS = [
-    "b_small_logistic",
-    "c_logistic_full",
-    "d_hist_gradient_boosting",
-]
+ALL_MODELS = {**BASELINES, **CANDIDATES}
+SELECTABLE_MODELS = list(CANDIDATES)
+
+
+def rule_promised_days_scores(df: pd.DataFrame) -> np.ndarray:
+    """Baseline (e) : règle simple « délai promis le plus court = plus risqué ».
+
+    Score = -`promised_days` (plus le délai promis est court, plus le score est
+    élevé). Aucun apprentissage : la règle est fixée a priori. Les valeurs
+    manquantes éventuelles sont remplacées par la médiane du lot.
+    """
+    promised = pd.to_numeric(df["promised_days"], errors="coerce")
+    fill = float(promised.median()) if promised.notna().any() else 0.0
+    return (-promised.fillna(fill)).to_numpy(dtype=float)
 
 
 def _to_builtin(obj):
@@ -162,13 +189,14 @@ def _to_builtin(obj):
     return obj
 
 
-def _baseline_metrics(y_true) -> dict:
+def _baseline_metrics(y_true, dates=None) -> dict:
     """(a) Toujours prédire « à l'heure » : aucune alerte émise."""
     y_true = np.asarray(y_true, dtype=int)
     n = len(y_true)
     late_rate = float(y_true.mean()) if n else 0.0
     k = max(1, int(np.ceil(n * config.TOP_FRACTION))) if n else 0
-    return {
+    total_positives = int(y_true.sum())
+    result = {
         "n": int(n),
         "late_rate": late_rate,
         "pr_auc": late_rate,
@@ -177,21 +205,37 @@ def _baseline_metrics(y_true) -> dict:
         "recall_at_10pct": 0.0,
         "k": int(k),
         "hits": 0,
-        "total_positives": int(y_true.sum()),
+        "total_positives": total_positives,
         "precision_lift": 0.0,
         "note": (
             "Prédiction constante « à l'heure » : aucune alerte émise ; "
             "PR-AUC = taux de retard (hasard)."
         ),
     }
+    if dates is not None:
+        capacity = daily_capacity(dates)
+        result.update(
+            {
+                "daily_precision_at_10pct": 0.0,
+                "daily_recall_at_10pct": 0.0,
+                "daily_k": capacity["k"],
+                "daily_hits": 0,
+                "daily_days": capacity["days"],
+                "daily_alert_rate": capacity["alert_rate"],
+            }
+        )
+    return result
 
 
-def _baseline_test_result(y_true, n_boot: int) -> dict:
+def _baseline_test_result(y_true, dates, n_boot: int) -> dict:
     zero_scores = np.zeros(len(y_true), dtype=float)
-    ci = bootstrap_ci(y_true, zero_scores, n_boot=n_boot)
-    for key in ("precision_at_10pct", "recall_at_10pct"):
+    ci = bootstrap_ci(y_true, zero_scores, n_boot=n_boot, dates=dates)
+    zero_keys = ["precision_at_10pct", "recall_at_10pct"]
+    if dates is not None:
+        zero_keys += ["daily_precision_at_10pct", "daily_recall_at_10pct"]
+    for key in zero_keys:
         ci[key] = {"ci_low": 0.0, "ci_high": 0.0, "bootstrap_mean": 0.0}
-    return {"test": _baseline_metrics(y_true), "ci_95": ci}
+    return {"test": _baseline_metrics(y_true, dates=dates), "ci_95": ci}
 
 
 def _with_vocab(df: pd.DataFrame, vocab: list[str]) -> pd.DataFrame:
@@ -266,21 +310,34 @@ def _log_to_mlflow(
                     "selected_model": payload["selected_model"],
                     "sklearn_version": sklearn.__version__,
                     "features": ",".join(FEATURE_COLUMNS),
+                    "validation_cutoff": payload["split"]["validation_start"],
+                    "test_cutoff": payload["split"]["test_start"],
                 }
             )
             metrics = {}
+            metric_keys = (
+                "pr_auc",
+                "precision_at_10pct",
+                "recall_at_10pct",
+                "daily_precision_at_10pct",
+                "daily_recall_at_10pct",
+            )
             for model_name, model_result in payload["models"].items():
                 for phase in ("validation", "test"):
-                    block = model_result[phase]
-                    for key in (
-                        "pr_auc",
-                        "precision_at_10pct",
-                        "recall_at_10pct",
-                    ):
+                    block = model_result.get(phase)
+                    if not block:
+                        continue
+                    for key in metric_keys:
                         if key in block:
                             metrics[f"{model_name}_{phase}_{key}"] = float(
                                 block[key]
                             )
+            metrics["required_daily_precision_at_10pct"] = float(
+                payload["acceptance"]["required_precision_at_10pct"]
+            )
+            metrics["selected_daily_precision_at_10pct"] = float(
+                payload["acceptance"]["selected_precision_at_10pct"]
+            )
             mlflow.log_metrics(metrics)
             mlflow.set_tags(
                 {
@@ -312,51 +369,94 @@ def run(
     results_dir.mkdir(parents=True, exist_ok=True)
 
     print("Chargement et jointure des données Olist...")
-    dataset = build_orders_dataset(data_dir)
+    # L'horodatage de disponibilité de l'issue sert à l'historique vendeur
+    # causal et à la purge des labels ; il n'entre jamais dans X.
+    dataset = build_orders_dataset(data_dir, include_outcome_time=True)
     print(f"Commandes livrées avec articles et dates: {len(dataset)}")
     print(f"Taux de retard global: {dataset[config.TARGET].mean():.4%}")
 
     print("Construction des variables (sans fuite)...")
     features_df = build_features(dataset, data_dir=data_dir)
+    outcome_times = dataset.set_index("order_id")["outcome_available_ts"]
+    features_df = features_df.copy()
+    features_df["outcome_available_ts"] = features_df["order_id"].map(
+        outcome_times
+    )
+
     raw_train, raw_test = temporal_split(features_df)
     raw_train_core, raw_validation = temporal_split(
         raw_train, train_fraction=1.0 - config.VALIDATION_FRACTION
     )
+    validation_start = raw_validation["purchase_ts"].min()
+    test_start = raw_test["purchase_ts"].min()
+
+    # Purge temporelle des labels : on n'apprend et ne sélectionne qu'avec des
+    # issues déjà connues au début de la période évaluée.
+    train_core_rows = filter_outcomes_known_before(
+        raw_train_core, validation_start
+    )
+    validation_rows = filter_outcomes_known_before(
+        raw_validation, test_start
+    )
+    train_full_rows = filter_outcomes_known_before(raw_train, test_start)
 
     print(
         "Découpage temporel: "
         f"train={len(raw_train)} (dont validation={len(raw_validation)}), "
         f"test={len(raw_test)}"
     )
-    _print_split_summary("Train-core", raw_train_core)
-    _print_split_summary("Validation", raw_validation)
+    print(
+        "Disponibilité des issues: "
+        f"train-core utilisé={len(train_core_rows)}/{len(raw_train_core)}, "
+        f"validation mature au test={len(validation_rows)}/{len(raw_validation)}, "
+        f"train complet utilisé={len(train_full_rows)}/{len(raw_train)}"
+    )
+    _print_split_summary("Train-core (labels connus avant validation)", train_core_rows)
+    _print_split_summary("Validation (labels connus avant test)", validation_rows)
+    _print_split_summary("Train complet (labels connus avant test)", train_full_rows)
     _print_split_summary("Test", raw_test)
 
-    # --- Phase 1 : sélection du modèle sur la validation (sans toucher au test)
-    vocab_core = build_category_vocab(raw_train_core["category"])
-    train_core = _with_vocab(raw_train_core, vocab_core)
-    validation = _with_vocab(raw_validation, vocab_core)
+    # --- Phase 1 : sélection du modèle sur la validation mature
+    vocab_core = build_category_vocab(train_core_rows["category"])
+    train_core = _with_vocab(train_core_rows, vocab_core)
+    validation = _with_vocab(validation_rows, vocab_core)
 
     x_train_core = train_core[FEATURE_COLUMNS]
     y_train_core = train_core[config.TARGET].to_numpy(dtype=int)
     x_validation = validation[FEATURE_COLUMNS]
     y_validation = validation[config.TARGET].to_numpy(dtype=int)
+    dates_validation = validation["purchase_ts"]
 
-    print("\n--- Sélection sur validation ---")
+    print("\n--- Sélection sur validation mature ---")
     validation_metrics: dict[str, dict] = {}
-    for name, factory in CANDIDATES.items():
-        if factory is None:
-            metrics = _baseline_metrics(y_validation)
+    for name, factory in ALL_MODELS.items():
+        if name in BASELINES:
+            if name == "a_always_on_time":
+                metrics = _baseline_metrics(y_validation, dates=dates_validation)
+            else:
+                scores = rule_promised_days_scores(validation)
+                metrics = evaluate_scores(
+                    y_validation,
+                    scores,
+                    dates=dates_validation,
+                )
         else:
             model = factory()
             model.fit(x_train_core, y_train_core)
             scores = model.predict_proba(x_validation)[:, 1]
-            metrics = evaluate_scores(y_validation, scores)
+            metrics = evaluate_scores(
+                y_validation,
+                scores,
+                dates=dates_validation,
+            )
         validation_metrics[name] = metrics
         print(
             f"{name}: PR-AUC={metrics['pr_auc']:.4f} | "
             f"precision@10%={metrics['precision_at_10pct']:.4f} | "
-            f"recall@10%={metrics['recall_at_10pct']:.4f}"
+            f"precision quotidienne@10%="
+            f"{metrics['daily_precision_at_10pct']:.4f} | "
+            f"rappel quotidien@10%="
+            f"{metrics['daily_recall_at_10pct']:.4f}"
         )
 
     best_name = max(
@@ -365,62 +465,118 @@ def run(
     )
     print(f"Modèle sélectionné sur validation: {best_name}")
 
-    # --- Phase 2 : réentraînement sur tout le train, évaluation unique sur test
-    vocab_full = build_category_vocab(raw_train["category"])
-    train_full = _with_vocab(raw_train, vocab_full)
+    # --- Phase 2 : réentraînement sur tout le train mature, test une fois
+    vocab_full = build_category_vocab(train_full_rows["category"])
+    train_full = _with_vocab(train_full_rows, vocab_full)
     test = _with_vocab(raw_test, vocab_full)
 
     x_train_full = train_full[FEATURE_COLUMNS]
     y_train_full = train_full[config.TARGET].to_numpy(dtype=int)
     x_test = test[FEATURE_COLUMNS]
     y_test = test[config.TARGET].to_numpy(dtype=int)
+    dates_test = test["purchase_ts"]
 
-    print("\n--- Évaluation finale sur test ---")
-    test_results: dict[str, dict] = {}
-    fitted_models: dict[str, Pipeline | None] = {}
-    for name, factory in CANDIDATES.items():
-        if factory is None:
-            test_results[name] = _baseline_test_result(y_test, n_boot=n_boot)
-            fitted_models[name] = None
-        else:
-            model = factory()
-            model.fit(x_train_full, y_train_full)
-            scores = model.predict_proba(x_test)[:, 1]
-            metrics = evaluate_scores(y_test, scores)
-            ci = bootstrap_ci(y_test, scores, n_boot=n_boot)
-            test_results[name] = {"test": metrics, "ci_95": ci}
-            fitted_models[name] = model
+    print("\n--- Évaluation finale sur test (modèle retenu + baselines) ---")
+    selected_model = CANDIDATES[best_name]()
+    selected_model.fit(x_train_full, y_train_full)
+    selected_scores = selected_model.predict_proba(x_test)[:, 1]
+    selected_test = evaluate_scores(
+        y_test,
+        selected_scores,
+        dates=dates_test,
+    )
+    selected_ci = bootstrap_ci(
+        y_test,
+        selected_scores,
+        n_boot=n_boot,
+        dates=dates_test,
+    )
+    test_results: dict[str, dict] = {
+        best_name: {"test": selected_test, "ci_95": selected_ci}
+    }
+
+    # Baselines évaluées sur le test (aucun apprentissage, aucune sélection).
+    test_results["a_always_on_time"] = _baseline_test_result(
+        y_test, dates=dates_test, n_boot=n_boot
+    )
+    rule_scores = rule_promised_days_scores(test)
+    rule_test = evaluate_scores(y_test, rule_scores, dates=dates_test)
+    test_results["e_rule_promised_days"] = {
+        "test": rule_test,
+        "ci_95": bootstrap_ci(
+            y_test,
+            rule_scores,
+            n_boot=n_boot,
+            dates=dates_test,
+        ),
+    }
+
+    for name in (best_name, "a_always_on_time", "e_rule_promised_days"):
         metrics = test_results[name]["test"]
         print(
             f"{name}: PR-AUC={metrics['pr_auc']:.4f} | "
             f"precision@10%={metrics['precision_at_10pct']:.4f} | "
-            f"recall@10%={metrics['recall_at_10pct']:.4f}"
+            f"precision quotidienne@10%="
+            f"{metrics['daily_precision_at_10pct']:.4f} | "
+            f"rappel quotidien@10%="
+            f"{metrics['daily_recall_at_10pct']:.4f}"
         )
 
-    models_payload = {
-        name: {
+    models_payload: dict[str, dict] = {}
+    for name in ALL_MODELS:
+        entry: dict = {
             "validation": validation_metrics[name],
-            "test": test_results[name]["test"],
-            "ci_95": test_results[name]["ci_95"],
+            "is_baseline": name in BASELINES,
         }
-        for name in CANDIDATES
-    }
+        if name in test_results:
+            entry["test"] = test_results[name]["test"]
+            entry["ci_95"] = test_results[name]["ci_95"]
+        models_payload[name] = entry
 
     test_late_rate = float(y_test.mean())
     required_precision = config.ACCEPTANCE_MULTIPLIER * test_late_rate
-    selected_test = test_results[best_name]["test"]
-    best_precision = selected_test["precision_at_10pct"]
+    selected_daily_precision = float(
+        selected_test["daily_precision_at_10pct"]
+    )
+    selected_pooled_precision = float(selected_test["precision_at_10pct"])
+    daily_ci = selected_ci.get("daily_precision_at_10pct", {})
 
     acceptance = {
         "criterion": (
-            f"precision_at_10pct >= {config.ACCEPTANCE_MULTIPLIER:g} x "
-            f"test late rate"
+            "daily_precision_at_10pct >= "
+            f"{config.ACCEPTANCE_MULTIPLIER:g} x test late rate"
+        ),
+        "criterion_origin": (
+            "fixé dans le code du projet (config.py) au moment de "
+            "l'implémentation, non pré-enregistré avant l'expérimentation"
         ),
         "test_late_rate": test_late_rate,
         "required_precision_at_10pct": float(required_precision),
         "selected_model": best_name,
-        "selected_precision_at_10pct": float(best_precision),
-        "passed": bool(best_precision >= required_precision),
+        "selected_precision_at_10pct": selected_daily_precision,
+        "selected_daily_precision_at_10pct": selected_daily_precision,
+        "selected_pooled_precision_at_10pct": selected_pooled_precision,
+        "selected_daily_precision_at_10pct_ci95": daily_ci,
+        "ci_low_above_required": bool(
+            daily_ci.get("ci_low") is not None
+            and daily_ci["ci_low"] >= required_precision
+        ),
+        "pooled_point_estimate_passed": bool(
+            selected_pooled_precision >= required_precision
+        ),
+        "passed": bool(selected_daily_precision >= required_precision),
+        "rule_baseline": {
+            "name": "e_rule_promised_days",
+            "daily_precision_at_10pct": float(
+                rule_test["daily_precision_at_10pct"]
+            ),
+            "pooled_precision_at_10pct": float(
+                rule_test["precision_at_10pct"]
+            ),
+            "passed": bool(
+                rule_test["daily_precision_at_10pct"] >= required_precision
+            ),
+        },
     }
 
     payload = {
@@ -437,23 +593,38 @@ def run(
             "type": "temporal",
             "train_fraction": config.TRAIN_FRACTION,
             "validation_fraction_of_train": config.VALIDATION_FRACTION,
+            "validation_start": str(validation_start),
+            "test_start": str(test_start),
+            "purge_rule": (
+                "un label n'est utilisé pour entraîner/sélectionner que si "
+                "outcome_available_ts < début de la période évaluée"
+            ),
             "train": _split_info(raw_train),
             "train_core": _split_info(raw_train_core),
+            "train_core_known_before_validation": _split_info(
+                train_core_rows
+            ),
             "validation": _split_info(raw_validation),
+            "validation_known_before_test": _split_info(validation_rows),
+            "train_known_before_test": _split_info(train_full_rows),
             "test": _split_info(raw_test),
         },
         "model_selection": {
             "metric": "pr_auc",
-            "on": "validation",
+            "on": "validation_known_before_test",
             "selected_model": best_name,
             "protocol": (
-                "Split temporel 80/20 ; dans le train, les 20 % les plus "
-                "récents servent de validation pour choisir le modèle. "
-                "Réentraînement sur tout le train puis évaluation unique sur "
-                "le test."
+                "Découpage temporel 80/20 ; dans le train, les 20 % les plus "
+                "récents par achat servent de validation. Purge des labels par "
+                "date de livraison connue. Sélection sur PR-AUC de validation "
+                "mature ; réentraînement sur tout le train mature ; test "
+                "réservé au modèle retenu et aux baselines."
             ),
         },
         "features": FEATURE_COLUMNS,
+        "selected_model_features": (
+            SMALL_FEATURES if best_name == "b_small_logistic" else FEATURE_COLUMNS
+        ),
         "top_fraction": config.TOP_FRACTION,
         "category_vocab": vocab_full,
         "bootstrap_confidence": config.BOOTSTRAP_CONFIDENCE,
@@ -472,10 +643,9 @@ def run(
     with open(sample_path, "w", encoding="utf-8") as handle:
         json.dump(sample, handle, indent=2, ensure_ascii=False)
 
-    assert fitted_models[best_name] is not None
     model_path = models_dir / "model.joblib"
     bundle = {
-        "model": fitted_models[best_name],
+        "model": selected_model,
         "model_name": best_name,
         "feature_columns": FEATURE_COLUMNS,
         "numeric_features": NUMERIC_FEATURES,
@@ -487,14 +657,20 @@ def run(
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "validation_metrics": validation_metrics[best_name],
         "test_metrics": selected_test,
+        "test_metrics_ci95": selected_ci,
     }
     joblib.dump(bundle, model_path)
 
-    print(f"\nModèle final: {best_name} (réentraîné sur tout le train)")
+    print(f"\nModèle final: {best_name} (réentraîné sur le train mature)")
     print(
-        f"Critère d'acceptation: precision@10%={best_precision:.4f} >= "
-        f"{required_precision:.4f} (2 x {test_late_rate:.4f}) -> "
+        f"Critère d'acceptation quotidien: "
+        f"daily_precision@10%={selected_daily_precision:.4f} >= "
+        f"{required_precision:.4f} -> "
         f"{'OUI' if acceptance['passed'] else 'NON'}"
+    )
+    print(
+        f"Précision@10% agrégée (indicative): {selected_pooled_precision:.4f} "
+        f"| IC 95 % quotidien: {daily_ci}"
     )
     print(f"Métriques: {metrics_path}")
     print(f"Échantillon: {sample_path}")

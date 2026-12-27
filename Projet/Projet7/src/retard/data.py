@@ -21,13 +21,21 @@ def _path(data_dir: str | Path, filename: str) -> Path:
     return Path(data_dir) / filename
 
 
-def load_orders(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+def load_orders(
+    data_dir: str | Path = config.DATA_DIR,
+    *,
+    include_outcome_time: bool = False,
+) -> pd.DataFrame:
     """Commandes livrées avec les dates nécessaires et la cible `retard`.
 
     Seules les commandes `delivered` ayant une date d'achat, une date de
     livraison réelle et une date estimée sont conservées. La date de livraison
-    réelle et la date de remise au transporteur ne sont pas retournées : elles
-    servent uniquement à construire la cible puis sont écartées (anti-fuite).
+    réelle et la date de remise au transporteur ne sont pas retournées par
+    défaut : elles servent uniquement à construire la cible puis sont écartées
+    (anti-fuite). Avec `include_outcome_time=True`, seul un horodatage de
+    disponibilité du résultat (`outcome_available_ts`, copie de la livraison
+    réelle) est ajouté pour calculer l'historique vendeur et purger les lignes
+    dont l'issue n'était pas encore connue ; il n'entre jamais dans X.
     """
     orders = pd.read_csv(
         _path(data_dir, config.ORDERS_FILE),
@@ -53,6 +61,9 @@ def load_orders(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
         "order_estimated_delivery_date",
         config.TARGET,
     ]
+    if include_outcome_time:
+        orders["outcome_available_ts"] = orders["order_delivered_customer_date"]
+        keep.append("outcome_available_ts")
     return orders[keep].reset_index(drop=True)
 
 
@@ -130,14 +141,18 @@ def load_sellers(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
     return sellers
 
 
-def build_orders_dataset(data_dir: str | Path = config.DATA_DIR) -> pd.DataFrame:
+def build_orders_dataset(
+    data_dir: str | Path = config.DATA_DIR,
+    *,
+    include_outcome_time: bool = False,
+) -> pd.DataFrame:
     """Jointure complète : commandes livrées + articles + clients + vendeurs.
 
     Retourne une ligne par commande livrée avec les colonnes brutes utiles au
     calcul des variables autorisées. Aucune colonne de paiement ou d'avis n'est
     chargée.
     """
-    orders = load_orders(data_dir)
+    orders = load_orders(data_dir, include_outcome_time=include_outcome_time)
     items = load_item_features(data_dir)
     customers = load_customers(data_dir)
     sellers = load_sellers(data_dir)
@@ -164,3 +179,24 @@ def temporal_split(
     train = ordered.iloc[:cutoff].copy()
     test = ordered.iloc[cutoff:].copy()
     return train, test
+
+
+def filter_outcomes_known_before(
+    df: pd.DataFrame,
+    cutoff,
+    outcome_col: str = "outcome_available_ts",
+) -> pd.DataFrame:
+    """Ne garde que les lignes dont la cible était connue strictement avant `cutoff`.
+
+    Utilisé pour que le modèle d'évaluation n'apprenne qu'avec des issues déjà
+    observées au début de la période sur laquelle il est évalué.
+    """
+    if outcome_col not in df.columns:
+        raise ValueError(
+            f"Colonne {outcome_col!r} absente : impossible de vérifier la "
+            "disponibilité des issues."
+        )
+    cutoff_ts = pd.Timestamp(cutoff)
+    dates = pd.to_datetime(df[outcome_col])
+    mask = dates.notna() & (dates < cutoff_ts)
+    return df.loc[mask].reset_index(drop=True)

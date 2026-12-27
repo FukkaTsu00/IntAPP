@@ -26,19 +26,49 @@ def test_temporal_split_is_chronological():
     assert train["purchase_ts"].max() < test["purchase_ts"].min()
 
 
-def test_seller_history_uses_strictly_past_orders():
+def test_seller_history_uses_only_outcomes_already_known():
     df = pd.DataFrame(
         {
-            "seller_id": ["s1"] * 4,
+            "seller_id": ["s1"] * 5,
             "purchase_ts": pd.to_datetime(
-                ["2020-01-01", "2020-01-02", "2020-01-02", "2020-01-03"]
+                [
+                    "2020-01-01 10:00",
+                    "2020-01-02 08:00",
+                    "2020-01-02 10:00",
+                    "2020-01-03 10:00",
+                    "2020-01-06 10:00",
+                ]
             ),
-            "retard": [0, 1, 0, 1],
+            "retard": [0, 1, 0, 1, 0],
+            "outcome_available_ts": pd.to_datetime(
+                [
+                    "2020-01-01 12:00",
+                    "2020-01-05 12:00",
+                    "2020-01-02 12:00",
+                    "2020-01-10 12:00",
+                    "2020-01-10 12:00",
+                ]
+            ),
         }
     )
     out = add_seller_history(df)
-    assert out["seller_past_orders"].tolist() == [0, 1, 1, 3]
-    assert out["seller_past_late_rate"].tolist() == [0.0, 0.0, 0.0, 1 / 3]
+    assert out["seller_past_orders"].tolist() == [0, 1, 2, 3, 4]
+    # La commande 1 (achetée le 2 à 08h) est livrée le 5 : son retard, bien
+    # que connu dans le dataset, n'est pas encore observable le 2 à 10h ni le 3.
+    expected_rate = [0.0, 0.0, 0.0, 0.0, 1 / 3]
+    assert out["seller_past_late_rate"].tolist() == pytest.approx(expected_rate)
+
+
+def test_seller_history_requires_outcome_timestamp():
+    df = pd.DataFrame(
+        {
+            "seller_id": ["s1"],
+            "purchase_ts": pd.to_datetime(["2020-01-01"]),
+            "retard": [1],
+        }
+    )
+    with pytest.raises(ValueError, match="outcome_available_ts"):
+        add_seller_history(df)
 
 
 def test_haversine_distance():
@@ -59,6 +89,9 @@ def _tiny_dataset() -> pd.DataFrame:
                 ["2020-01-10", "2020-01-09"]
             ),
             "retard": [0, 1],
+            "outcome_available_ts": pd.to_datetime(
+                ["2020-01-02 10:00", "2020-01-10 10:00"]
+            ),
             "customer_zip_code_prefix": [1001, 1002],
             "customer_state": ["SP", "SP"],
             "seller_zip_code_prefix": [1001, 1001],

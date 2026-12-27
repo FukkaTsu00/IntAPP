@@ -137,10 +137,29 @@ def test_training_pipeline_produces_valid_bundle(tmp_path, monkeypatch):
     assert payload["split"]["type"] == "temporal"
     assert "acceptance" in payload
     assert isinstance(payload["acceptance"]["passed"], bool)
+    assert payload["acceptance"]["criterion"].startswith(
+        "daily_precision_at_10pct"
+    )
 
-    # Les baselines sont bien évaluées sur la validation et sur le test.
-    assert set(payload["models"]) == set(train.CANDIDATES)
-    assert payload["models"]["a_always_on_time"]["test"]["precision_at_10pct"] == 0.0
+    # Tous les modèles ont une évaluation de validation mature ; le test n'est
+    # utilisé que pour le modèle retenu et les baselines non entraînées.
+    assert set(payload["models"]) == set(train.ALL_MODELS)
+    assert payload["models"]["a_always_on_time"]["test"][
+        "precision_at_10pct"
+    ] == 0.0
+    assert "test" in payload["models"][payload["selected_model"]]
+    assert "test" in payload["models"]["e_rule_promised_days"]
+    for name in train.SELECTABLE_MODELS:
+        assert "daily_precision_at_10pct" in payload["models"][name]["validation"]
+        if name != payload["selected_model"]:
+            assert "test" not in payload["models"][name]
+    expected_features = (
+        train.SMALL_FEATURES
+        if payload["selected_model"] == "b_small_logistic"
+        else FEATURE_COLUMNS
+    )
+    assert payload["selected_model_features"] == expected_features
+    assert "purge_rule" in payload["split"]
 
     metrics_path = results_dir / "metrics.json"
     sample_path = results_dir / "sample_orders.json"
