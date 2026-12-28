@@ -1,0 +1,7 @@
+check,value
+validation rows,14460.0
+handoff-eligible rows using handoff model,13935.0
+fallback rows using approval score,525.0
+fallback share,0.03630705394190872
+fallback rows with invalid handoff (< approval),503.0
+fallback rows for other reasons,22.0

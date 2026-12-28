@@ -1,0 +1,23 @@
+artifact_path: file:///C:/WorkDir/IntAPP/Projet/ProjetInt/notebooks/mlruns/3/models/m-bc10624a44c1428298d44d962572cd52/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.pkl
+    predict_fn: predict
+    python_version: 3.11.9
+  sklearn:
+    code: null
+    pickled_model: model.pkl
+    serialization_format: pickle
+    sklearn_version: 1.9.1
+    skops_trusted_types: null
+mlflow_version: 3.19.0
+model_id: m-bc10624a44c1428298d44d962572cd52
+model_size_bytes: 899686
+model_uuid: m-bc10624a44c1428298d44d962572cd52
+prompts: null
+run_id: 0b4c8439aa8d42cc8ce1aca59cea3c56
+utc_time_created: '2026-12-28 20:54:57.301801'

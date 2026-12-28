@@ -1,0 +1,3 @@
+dataset,rows_with_carrier,invalid_rows,invalid_pct,gap_hours_median,gap_hours_p10,gap_hours_p90,carrier_before_purchase_n,carrier_before_purchase_pct_invalid,carrier_between_purchase_and_approval_n,carrier_between_purchase_and_approval_pct_invalid,delivered_before_carrier_n,delivered_before_carrier_pct_invalid,median_approval_delay_invalid_h,median_approval_delay_valid_h
+validation,14460,503,3.4785615491009683,-17.789722222222224,-24.639499999999998,-0.3271666666666666,68,13.518886679920477,435,86.48111332007953,0,0.0,50.93222222222222,0.4622222222222222
+new_train,63315,123,0.19426676143094054,-20.44611111111111,-167.76005555555554,-1.6084444444444446,0,0.0,123,100.0,0,0.0,107.29527777777778,0.3036111111111111

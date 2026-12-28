@@ -1,0 +1,37 @@
+{
+  "approval_variant": "D_new_rows_new_features_lightgbm",
+  "approval_kind": "lightgbm",
+  "approval_params": {
+    "n_estimators": 500,
+    "learning_rate": 0.02,
+    "num_leaves": 15,
+    "min_child_samples": 50,
+    "subsample": 0.7,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.7,
+    "reg_lambda": 10.0,
+    "reg_alpha": 2.0
+  },
+  "handoff_kind": "lightgbm",
+  "handoff_params": {
+    "n_estimators": 500,
+    "learning_rate": 0.02,
+    "num_leaves": 15,
+    "min_child_samples": 50,
+    "subsample": 0.7,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.7,
+    "reg_lambda": 10.0,
+    "reg_alpha": 2.0
+  },
+  "approval_files": [
+    "models/approval/pipeline.joblib",
+    "models/approval/input_columns.json",
+    "models/approval/metadata.json"
+  ],
+  "handoff_files": [
+    "models/handoff/pipeline.joblib",
+    "models/handoff/input_columns.json",
+    "models/handoff/metadata.json"
+  ]
+}

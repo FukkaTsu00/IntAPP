@@ -1,0 +1,15 @@
+check,value
+raw delivered orders missing delivery date,8.0
+window rows before status/date-label exclusions,64745.0
+canceled/unavailable excluded from window,907.0
+delivered with missing delivery date excluded from training,2.0
+new training rows,63836.0
+new training late rows,6145.0
+new training late rate,0.09626229713641206
+late only because undelivered (count),1270.0
+late only because undelivered (share of train),0.019894730246256032
+late only because undelivered (share of late),0.20667209113100082
+old baseline training rows,64410.0
+old baseline late rate,0.06814159292035399
+validation rows,14460.0
+validation late rate,0.04343015214384509

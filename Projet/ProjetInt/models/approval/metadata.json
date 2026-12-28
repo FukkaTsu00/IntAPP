@@ -1,0 +1,53 @@
+{
+  "role": "approval",
+  "model_family": "lightgbm",
+  "variant": "D_new_rows_new_features_lightgbm",
+  "model_params": {
+    "n_estimators": 500,
+    "learning_rate": 0.02,
+    "num_leaves": 15,
+    "min_child_samples": 50,
+    "subsample": 0.7,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.7,
+    "reg_lambda": 10.0,
+    "reg_alpha": 2.0
+  },
+  "train_rows": 63836,
+  "train_cutoff": "2018-04-15 23:49:59.400000",
+  "feature_timing": "order_approved_at",
+  "open_window_days": 60,
+  "rate_windows_days": [
+    7,
+    30
+  ],
+  "categorical_columns": [
+    "primary_category",
+    "payment_type",
+    "customer_state",
+    "seller_state"
+  ],
+  "validation_metrics": {
+    "variant": "D_new_rows_new_features_lightgbm",
+    "kind": "lightgbm",
+    "train_rows": 63836,
+    "cv_roc_auc_mean": 0.6633350611689357,
+    "cv_roc_auc_std": 0.01827964053103515,
+    "cv_avg_precision_mean": 0.1969538591182998,
+    "cv_avg_precision_std": 0.10110053033280543,
+    "n": 14460,
+    "late_count": 628,
+    "late_rate": 0.04343015214384509,
+    "roc_auc": 0.707242483044947,
+    "avg_precision": 0.0912876957566176,
+    "precision_at_5pct": 0.11479944674965421,
+    "recall_at_5pct": 0.1321656050955414,
+    "precision_at_10pct": 0.1078838174273859,
+    "recall_at_10pct": 0.2484076433121019,
+    "precision_at_20pct": 0.09266943291839558,
+    "recall_at_20pct": 0.4267515923566879,
+    "selected_on_cv": true
+  },
+  "fallback_policy": "use approval score for invalid/missing/out-of-estimate handoffs",
+  "limitations": "Only final order_status is available; training excludes canceled/unavailable and delivered-with-missing-date via final status. History uses timestamps only and cannot remove prior cancellations."
+}

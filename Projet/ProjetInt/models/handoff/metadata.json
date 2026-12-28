@@ -1,0 +1,47 @@
+{
+  "role": "handoff",
+  "model_family": "lightgbm",
+  "model_params": {
+    "n_estimators": 500,
+    "learning_rate": 0.02,
+    "num_leaves": 15,
+    "min_child_samples": 50,
+    "subsample": 0.7,
+    "subsample_freq": 1,
+    "colsample_bytree": 0.7,
+    "reg_lambda": 10.0,
+    "reg_alpha": 2.0
+  },
+  "train_rows": 63002,
+  "train_cutoff": "2018-04-15 23:49:59.400000",
+  "feature_timing": "order_delivered_carrier_date",
+  "eligibility": "approved <= carrier < estimated_end",
+  "open_window_days": 60,
+  "rate_windows_days": [
+    7,
+    30
+  ],
+  "categorical_columns": [
+    "primary_category",
+    "payment_type",
+    "customer_state",
+    "seller_state"
+  ],
+  "validation_metrics": {
+    "model": "handoff_selected",
+    "n": 13935,
+    "late_count": 596,
+    "late_rate": 0.04277000358808755,
+    "roc_auc": 0.7962013166216437,
+    "avg_precision": 0.17730619637765144,
+    "precision_at_5pct": 0.18507890961262555,
+    "recall_at_5pct": 0.21644295302013422,
+    "precision_at_10pct": 0.17216642754662842,
+    "recall_at_10pct": 0.40268456375838924,
+    "precision_at_20pct": 0.12737710800143523,
+    "recall_at_20pct": 0.5956375838926175
+  },
+  "validation_scope": "common valid handoff validation orders",
+  "fallback_policy": "use approval score if handoff timestamp missing or invalid or outside estimate",
+  "limitations": "Rows with carrier before approval are excluded from handoff training/evaluation and use approval fallback."
+}

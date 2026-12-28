@@ -1,0 +1,8 @@
+pandas==3.1.2
+pyarrow==26.0.1
+numpy==2.4.6
+streamlit==1.69.0
+pytest==9.2.0
+mlflow==3.19.0
+lightgbm==4.7.0
+dvc==3.68.0
