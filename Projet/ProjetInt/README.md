@@ -35,14 +35,15 @@ fields are never passed to the model. Prediction views show no outcome columns.
 
 ## Data versioning (DVC)
 
-Raw and processed data in `data/brazillian e-commerce` and `data/DataCo` are
-tracked by DVC. No remote storage is configured.
+Raw and processed data in `data/brazillian e-commerce`, raw `data/DataCo`, and
+processed DataCo data in `data/processed/dataco` are tracked by DVC. No remote
+storage is configured.
 
 Save a new version after changing data:
 
 ```bash
-dvc add "data/brazillian e-commerce" data/DataCo
-git add data/.gitignore "data/brazillian e-commerce.dvc" data/DataCo.dvc
+dvc add "data/brazillian e-commerce" data/DataCo data/processed/dataco
+git add data/.gitignore data/processed/.gitignore "data/brazillian e-commerce.dvc" data/DataCo.dvc data/processed/dataco.dvc
 git commit -m "Update data"
 git tag data-v2
 ```

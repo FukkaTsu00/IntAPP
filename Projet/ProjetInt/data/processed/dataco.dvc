@@ -1,0 +1,6 @@
+outs:
+- md5: c54f0cd464062f42d9aa47c578055160.dir
+  size: 3332905
+  nfiles: 4
+  hash: md5
+  path: dataco
