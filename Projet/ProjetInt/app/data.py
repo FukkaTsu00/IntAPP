@@ -14,7 +14,10 @@ import pyarrow.parquet as pq
 from app import model
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR_CANDIDATES = (REPO_ROOT / "data" / "brazillian e-commerce" / "processed",)
+DATA_DIR_CANDIDATES = (
+    REPO_ROOT / "data" / "processed" / "brazillian e-commerce",
+    REPO_ROOT / "data" / "brazillian e-commerce" / "processed",
+)
 DICTIONARY_FILENAME = "data_dictionary.json"
 VALIDATION_FILENAME = "validation.parquet"
 

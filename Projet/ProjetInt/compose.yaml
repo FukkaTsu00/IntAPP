@@ -1,0 +1,40 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      CONTRACT_API_KEY: ${CONTRACT_API_KEY:?set CONTRACT_API_KEY in .env}
+      MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-16384}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-30}
+      MODEL_DIR: models/dataco
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    environment:
+      API_BASE_URL: http://api:8000
+      CONTRACT_API_KEY: ${CONTRACT_API_KEY:?set CONTRACT_API_KEY in .env}
+      UI_USERNAME: ${UI_USERNAME:?set UI_USERNAME in .env}
+      UI_PASSWORD_HASH: ${UI_PASSWORD_HASH:?set UI_PASSWORD_HASH in .env}
+      MODEL_DIR: models/dataco
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped

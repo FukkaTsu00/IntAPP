@@ -1,0 +1,26 @@
+{
+  "FEATURES": [
+    "Shipping Mode",
+    "Type",
+    "Market",
+    "Order Region",
+    "Order Country",
+    "Order State",
+    "Order City",
+    "Customer Segment",
+    "Customer State",
+    "Category Name",
+    "Department Name",
+    "Order Item Quantity",
+    "Order Item Total",
+    "Order Item Discount Rate",
+    "order_month",
+    "order_day_of_week",
+    "order_hour",
+    "is_weekend",
+    "n_items",
+    "total_quantity",
+    "total_order_value"
+  ],
+  "TARGET": "is_late"
+}

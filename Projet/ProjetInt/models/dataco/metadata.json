@@ -1,0 +1,112 @@
+{
+  "model_version": "dataco-lightgbm-v1",
+  "threshold": 0.45,
+  "target": "is_late",
+  "features": [
+    "Shipping Mode",
+    "Type",
+    "Market",
+    "Order Region",
+    "Order Country",
+    "Order State",
+    "Order City",
+    "Customer Segment",
+    "Customer State",
+    "Category Name",
+    "Department Name",
+    "Order Item Quantity",
+    "Order Item Total",
+    "Order Item Discount Rate",
+    "order_month",
+    "order_day_of_week",
+    "order_hour",
+    "is_weekend",
+    "n_items",
+    "total_quantity",
+    "total_order_value"
+  ],
+  "categorical_columns": [
+    "Shipping Mode",
+    "Type",
+    "Market",
+    "Order Region",
+    "Order Country",
+    "Order State",
+    "Order City",
+    "Customer Segment",
+    "Customer State",
+    "Category Name",
+    "Department Name"
+  ],
+  "numeric_columns": [
+    "Order Item Quantity",
+    "Order Item Total",
+    "Order Item Discount Rate",
+    "order_month",
+    "order_day_of_week",
+    "order_hour",
+    "is_weekend",
+    "n_items",
+    "total_quantity",
+    "total_order_value"
+  ],
+  "fixed_enums": {
+    "shipping_mode": {
+      "column": "Shipping Mode",
+      "values": [
+        "First Class",
+        "Same Day",
+        "Second Class",
+        "Standard Class"
+      ]
+    },
+    "payment_type": {
+      "column": "Type",
+      "values": [
+        "CASH",
+        "DEBIT",
+        "PAYMENT",
+        "TRANSFER"
+      ]
+    },
+    "market": {
+      "column": "Market",
+      "values": [
+        "Africa",
+        "Europe",
+        "LATAM",
+        "Pacific Asia",
+        "USCA"
+      ]
+    },
+    "customer_segment": {
+      "column": "Customer Segment",
+      "values": [
+        "Consumer",
+        "Corporate",
+        "Home Office"
+      ]
+    }
+  },
+  "validation": {
+    "item_roc_auc": 0.7834228161066263,
+    "order_roc_auc": 0.7841528655705242,
+    "threshold": 0.45,
+    "precision": 0.852371239163692,
+    "recall": 0.6213754646840148,
+    "f1": 0.7187701569554934,
+    "flagged_share": 0.41568627450980394,
+    "orders": 9435,
+    "expected_notebook_item_roc_auc": 0.7834,
+    "auc_tolerance": 0.001
+  },
+  "library_versions": {
+    "lightgbm": "4.7.0",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0",
+    "numpy": "2.4.6",
+    "pandas": "3.1.2"
+  },
+  "python_version": "3.11.9",
+  "training_rows": 132175
+}

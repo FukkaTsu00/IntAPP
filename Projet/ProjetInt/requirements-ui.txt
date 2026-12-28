@@ -1,0 +1,6 @@
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.4.6
+pyarrow==26.0.1
+bcrypt==5.1.0
+httpx==0.29.0
