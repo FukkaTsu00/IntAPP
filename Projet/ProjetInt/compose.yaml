@@ -34,6 +34,8 @@ services:
       STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
     ports:
       - "127.0.0.1:8501:8501"
+    volumes:
+      - "./data/processed/brazillian e-commerce:/app/data/processed/brazillian e-commerce:ro"
     depends_on:
       api:
         condition: service_healthy
