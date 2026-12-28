@@ -161,7 +161,8 @@ def _render_order_detail(demo) -> None:
 
     st.caption(
         "Input features are shown for context only, not as explanations of the "
-        "score. The placeholder score depends only on order_id."
+        "score. Scores come from the real approval-time model and depend on the "
+        "order's input features."
     )
     st.dataframe(
         main_feature_table(row, demo.feature_columns),

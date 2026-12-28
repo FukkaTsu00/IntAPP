@@ -87,3 +87,18 @@ def test_missing_order_id_column_is_rejected():
     frame = _feature_frame(["order-a"]).drop(columns="order_id")
     with pytest.raises(ValueError, match="order_id"):
         predict_late_risk(frame)
+
+
+def test_real_model_scores_depend_on_features_not_order_id():
+    assert not model.IS_PLACEHOLDER
+    first = _feature_frame(["order-a", "order-b"])
+    scores = predict_late_risk(first)
+
+    changed = first.copy()
+    changed.loc[0, FALLBACK_FEATURE_COLUMNS[0]] = 1.0
+    changed.loc[1, FALLBACK_FEATURE_COLUMNS[0]] = 100.0
+    assert not predict_late_risk(changed).equals(scores)
+
+    renamed = first.copy()
+    renamed["order_id"] = ["order-b", "order-a"]
+    assert predict_late_risk(renamed).equals(scores)

@@ -1,9 +1,10 @@
 # Late-delivery risk viewer
 
-Streamlit app that ranks prepared orders by a **risk score**. The legacy demo
-pages use a placeholder model: scores are deterministic hashes of `order_id`.
-The **Score order** page calls the secured FastAPI endpoint backed by the
-exported DataCo LightGBM pipeline. Access to the UI requires login.
+Streamlit app that ranks prepared orders by a **risk score**. The **Risk
+queue**, **Order detail**, and **Upload** pages score with the exported Olist
+approval-time pipeline in `models/approval`. The **Score order** page calls the
+secured FastAPI endpoint backed by the exported DataCo LightGBM pipeline.
+Access to the UI requires login.
 
 ## Run
 
@@ -101,23 +102,12 @@ git checkout data-v1
 dvc checkout
 ```
 
-## Plug in the real model
+## Model artifact
 
-Edit only `app/model.py`:
-
-1. Keep `predict_late_risk(df: pd.DataFrame) -> pd.Series` and set
-   `IS_PLACEHOLDER = False` so the placeholder banner disappears.
-2. Input is `order_id` plus the 148 prepared feature columns
-   (`data_dictionary.json["feature_columns"]`). Outcomes, status, raw delivery
-   dates, and reviews are already excluded.
-3. Return a finite float Series with the **same index** as `df`, values in
-   `[0, 1]`, one per row. Keep the existing `order_id` validation.
-4. Put all preprocessing inside `app/model.py` or an artifact it loads. Fit
-   imputers, encoders, and scalers on training data only and save them with the
-   model (for example, a scikit-learn pipeline serialized with joblib); load the
-   fitted pipeline here and apply it inside `predict_late_risk`. Never fit on
-   demo or uploaded data. The prepared Parquet features are already
-   train-imputed and one-hot encoded, so only add transforms the real model
-   requires.
-5. The placeholder-hash test skips once `IS_PLACEHOLDER = False`; the remaining
-   interface and input tests still apply.
+`app/model.py` loads `models/approval/pipeline.joblib` and its
+`input_columns.json`. Input is `order_id` plus the 148 prepared feature columns
+(`data_dictionary.json["feature_columns"]`). The one-hot categorical columns
+are decoded back to raw categoricals; the 10 newer history features not present
+in the prepared files are passed as NaN and filled by the pipeline's
+training-fitted imputer. Predictions keep the input index and return finite
+scores in `[0, 1]`.
