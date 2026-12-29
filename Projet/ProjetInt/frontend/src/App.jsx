@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 
 import { apiRequest } from "./api";
 import LogoMark from "./components/LogoMark";
+import AssistantPage from "./pages/AssistantPage";
 import LoginPage from "./pages/LoginPage";
 import OrderDetailPage from "./pages/OrderDetailPage";
 import RiskQueuePage from "./pages/RiskQueuePage";
@@ -89,6 +90,26 @@ const PAGES = [
     ),
   },
   {
+    id: "assistant",
+    label: "Assistant",
+    icon: (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M21 12a8 8 0 0 1-8 8H5l-2 2V9a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z" />
+        <path d="M8.5 10.5h.01" />
+        <path d="M12.5 10.5h.01" />
+        <path d="M16.5 10.5h.01" />
+      </svg>
+    ),
+  },
+  {
     id: "order-map",
     label: "Order map",
     icon: (
@@ -122,6 +143,8 @@ function renderPage(pageId) {
       return <UploadPage />;
     case "score-order":
       return <ScoreOrderPage />;
+    case "assistant":
+      return <AssistantPage />;
     case "order-map":
       return (
         <Suspense

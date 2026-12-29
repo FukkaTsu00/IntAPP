@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import (
@@ -23,7 +23,8 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from starlette.concurrency import run_in_threadpool
 
 from app.data import (
     RISK_QUEUE_COLUMNS,
@@ -38,6 +39,13 @@ from app.order_map import (
     DEFAULT_CSV_PATH as ORDER_MAP_CSV_PATH,
     OrderMapDataError,
     load_order_map_data,
+)
+from app.rag import (
+    MAX_QUESTION_CHARS,
+    RagError,
+    answer_question,
+    load_knowledge_base,
+    load_rag_settings,
 )
 from app.security import (
     ConfigurationError,
@@ -80,6 +88,19 @@ class LoginRequest(BaseModel):
 
     username: str
     password: str
+
+
+class AssistantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=MAX_QUESTION_CHARS,
+        ),
+    ]
 
 
 def _load_session_secret() -> str:
@@ -289,6 +310,8 @@ def create_app() -> FastAPI:
         openapi_url=None,
     )
     app.state.settings = settings
+    app.state.rag_settings = load_rag_settings()
+    app.state.retriever = load_knowledge_base()
     app.state.login_throttle = LoginThrottle(
         max_failures=_LOGIN_MAX_FAILURES,
         lockout_seconds=_LOGIN_LOCKOUT_SECONDS,
@@ -507,6 +530,27 @@ def create_app() -> FastAPI:
             for _, row in result.iterrows()
         ]
         return {"count": len(rows), "rows": rows}
+
+    @app.post(
+        "/ui/api/assistant",
+        dependencies=[Depends(_require_ui_request_header)],
+    )
+    async def assistant(
+        request: Request,
+        payload: AssistantRequest,
+        _: str = Depends(_require_session),
+    ) -> dict[str, Any]:
+        try:
+            return await run_in_threadpool(
+                answer_question,
+                payload.question,
+                request.app.state.retriever,
+                request.app.state.rag_settings,
+            )
+        except RagError as exc:
+            message = str(exc)
+            status = 504 if "timed out" in message.lower() else 502
+            raise HTTPException(status_code=status, detail=message) from exc
 
     @app.get("/ui/api/order-map")
     async def order_map(_: str = Depends(_require_session)) -> dict[str, Any]:
