@@ -11,6 +11,10 @@ React migration of the Streamlit UI with feature parity:
 - **Order map**: approximate line from an order's coordinates to its
   destination country center (deck.gl + MapLibre; the Carto basemap tiles
   require internet access).
+- **Assistant**: local non-agentic RAG chat. The BFF retrieves passages from
+  `report.md`, `README.md`, and `frontend/README.md`, builds a context prompt,
+  and calls Ollama with `qwen2.5:3b`. No browsing, tools, or outside knowledge
+  are used.
 
 Additive migration: the Streamlit app remains the backup UI and is unchanged.
 
@@ -31,6 +35,8 @@ session cookie; login lockout and the API rate limit are preserved.
 - Node.js / npm.
 - Internet access for the Order map basemap tiles. The other pages work
   offline.
+- Ollama running locally with the model configured by `RAG_MODEL`
+  (`qwen2.5:3b` by default): `ollama pull qwen2.5:3b`.
 - A local `.env` (ignored by Git) containing at least:
 
 ```dotenv
@@ -41,6 +47,8 @@ UI_USERNAME=<username>
 UI_PASSWORD_HASH=<bcrypt hash>
 UI_SESSION_SECRET=<at least 32 random characters>
 UI_COOKIE_SECURE=false
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+RAG_MODEL=qwen2.5:3b
 ```
 
 Generate `UI_SESSION_SECRET` with:

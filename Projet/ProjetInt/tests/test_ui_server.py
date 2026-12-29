@@ -669,3 +669,84 @@ def test_order_map_endpoint_and_missing_csv(client, monkeypatch):
     missing = client.get("/ui/api/order-map")
     assert missing.status_code == 503
     assert missing.json() == {"detail": "DataCo CSV not found: test.csv"}
+
+
+def test_assistant_requires_session_and_header_and_returns_answer(
+    client, monkeypatch
+):
+    captured = {}
+
+    def fake_answer(question, retriever, settings):
+        captured["question"] = question
+        captured["model"] = settings.model
+        return {
+            "answer": "The threshold is 0.45.",
+            "sources": [{"source": "report.md", "heading": "Threshold"}],
+            "model": settings.model,
+        }
+
+    monkeypatch.setattr(ui_server, "answer_question", fake_answer)
+    payload = {"question": "  What is the DataCo threshold?  "}
+
+    unauthorized = client.post(
+        "/ui/api/assistant", json=payload, headers=CSRF_HEADERS
+    )
+    assert unauthorized.status_code == 401
+
+    login(client)
+    missing_header = client.post("/ui/api/assistant", json=payload)
+    assert missing_header.status_code == 403
+
+    invalid = client.post(
+        "/ui/api/assistant",
+        json={"question": "   "},
+        headers=CSRF_HEADERS,
+    )
+    assert invalid.status_code == 422
+
+    extra = client.post(
+        "/ui/api/assistant",
+        json={"question": "Hi", "extra": "nope"},
+        headers=CSRF_HEADERS,
+    )
+    assert extra.status_code == 422
+
+    response = client.post(
+        "/ui/api/assistant", json=payload, headers=CSRF_HEADERS
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "answer": "The threshold is 0.45.",
+        "sources": [{"source": "report.md", "heading": "Threshold"}],
+        "model": "qwen2.5:3b",
+    }
+    assert captured == {
+        "question": "What is the DataCo threshold?",
+        "model": "qwen2.5:3b",
+    }
+    assert API_KEY not in response.text
+    assert PASSWORD_HASH not in response.text
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_status"),
+    [
+        ("The local assistant timed out. Please try again.", 504),
+        ("Could not reach the local assistant. Check that Ollama is running.", 502),
+        ("The local assistant model 'qwen2.5:3b' is unavailable.", 502),
+    ],
+)
+def test_assistant_maps_rag_errors(client, monkeypatch, message, expected_status):
+    login(client)
+
+    def fake_answer(question, retriever, settings):
+        raise ui_server.RagError(message)
+
+    monkeypatch.setattr(ui_server, "answer_question", fake_answer)
+    response = client.post(
+        "/ui/api/assistant",
+        json={"question": "What is the threshold?"},
+        headers=CSRF_HEADERS,
+    )
+    assert response.status_code == expected_status
+    assert response.json() == {"detail": message}

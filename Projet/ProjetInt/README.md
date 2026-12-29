@@ -37,6 +37,32 @@ Pages:
 Actual outcomes (`is_late`), `order_status`, raw delivery dates, and review
 fields are never passed to the model. Prediction views show no outcome columns.
 
+## Local RAG assistant (React UI)
+
+The React UI includes an **Assistant** page for questions about the project.
+It is a non-agentic RAG flow: the BFF retrieves matching passages from
+`report.md`, `README.md`, and `frontend/README.md`, builds a context prompt, and
+sends it to a local Ollama model. No tools or web access are used.
+
+Start Ollama and make sure the model exists:
+
+```bash
+ollama pull qwen2.5:3b
+ollama serve
+```
+
+Optional environment variables (defaults shown):
+
+```dotenv
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+RAG_MODEL=qwen2.5:3b
+RAG_TOP_K=4
+RAG_TIMEOUT_SECONDS=120
+```
+
+The assistant endpoint is `POST /ui/api/assistant`, requires a logged-in
+session, and keeps everything server-side.
+
 ## Prediction API and Score order page
 
 The API exposes `POST /api/predictions` and requires
