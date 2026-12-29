@@ -294,6 +294,13 @@ def create_app() -> FastAPI:
         lockout_seconds=_LOGIN_LOCKOUT_SECONDS,
     )
 
+    @app.middleware("http")
+    async def prevent_api_caching(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        if request.url.path.startswith("/ui/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.get("/ui/api/session")
     async def session(request: Request) -> dict[str, Any]:
         username = _session_username(request, settings)

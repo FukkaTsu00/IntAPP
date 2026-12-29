@@ -83,6 +83,7 @@ def test_login_session_cookie_and_logout(client):
     response = client.get("/ui/api/session")
     assert response.status_code == 200
     assert response.json() == {"authenticated": False, "username": None}
+    assert response.headers["cache-control"] == "no-store"
     assert client.get("/ui/api/score-order/options").status_code == 401
 
     missing_header = client.post(
