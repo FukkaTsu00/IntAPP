@@ -6,14 +6,20 @@ Context and evidence for writing the project report. All paths are relative to
 ## 1. Project overview
 
 - **Goal:** predict late-delivery risk for orders and expose the prediction
-  through a login-protected Streamlit UI backed by a secured FastAPI service.
-- **Two datasets / two model paths coexist in the app:**
-  1. **Olist Brazilian e-commerce** — historical Streamlit pages (**Risk
-     queue**, **Order detail**, **Upload**), backed by the exported Olist
-     approval-time LightGBM pipeline in `models/approval/`.
-  2. **DataCo Supply Chain** — **Score order** page calls
-     `POST /api/predictions` on the FastAPI service, backed by the exported
-     DataCo LightGBM pipeline in `models/dataco/`.
+  through login-protected Streamlit and React UIs backed by a secured FastAPI
+  service.
+- **Active app path: DataCo Supply Chain.** Every scoring page (**Risk queue**,
+  **Order detail**, **Upload**, **Score order**) uses the exported DataCo
+  LightGBM pipeline in `models/dataco/`. **Score order** calls
+  `POST /api/predictions`; the batch pages score prepared DataCo item rows
+  locally (`data/processed/dataco/val.parquet`) and average item probabilities
+  per order.
+- **Olist Brazilian e-commerce** notebooks and artifacts (`models/approval/`,
+  `models/handoff/`) remain in the repository as historical work, but no UI page
+  uses them.
+- **React UI assistant:** a local non-agentic RAG page answers project questions
+  from `report.md`, `README.md`, and `frontend/README.md` using local Ollama
+  (`qwen2.5:3b`).
 - **Deployment:** two Docker containers (`projetint-api`, `projetint-ui`)
   orchestrated with `docker compose` and bound only to `127.0.0.1`. No public
   deployment is configured.
@@ -22,25 +28,29 @@ Context and evidence for writing the project report. All paths are relative to
 
 | Path | Purpose |
 |---|---|
-| `app/streamlit_app.py` | Streamlit UI, login gate, 4 pages |
-| `app/data.py` | Olist demo-data loading, leakage guards, risk-queue helpers |
-| `app/model.py` | Real Olist approval model boundary (`predict_late_risk`) |
-| `app/upload.py` | CSV/Parquet upload validation and scoring |
-| `app/features.py` | Causal Olist feature engineering shared with notebooks |
+| `app/streamlit_app.py` | Streamlit backup UI, login gate, 5 pages |
+| `app/ui_server.py` | React UI BFF: login, risk queue, orders, upload, map, RAG assistant |
+| `app/data.py` | DataCo validation loading, leakage guards, order-averaged scoring, risk queue |
+| `app/model.py` | DataCo model boundary (`predict_item_probabilities`) |
+| `app/upload.py` | CSV/Parquet upload validation and order-averaged scoring |
+| `app/rag.py` | Local deterministic retrieval + Ollama assistant client |
+| `app/features.py` | Causal Olist feature engineering (legacy notebooks only) |
 | `app/contract.py` | DataCo API contract, feature derivation, model loading/scoring |
 | `app/security.py` | Env settings, bearer auth helpers, rate limiter, login throttle |
 | `app/api.py` | FastAPI app, body-size middleware, auth/rate-limit deps, errors |
 | `app/ui_services.py` | Server-side UI → API client with sanitized errors |
+| `app/order_map.py` | DataCo order map data loading |
+| `frontend/` | React UI (Vite) |
 | `scripts/export_dataco_model.py` | Reproducible DataCo model export + verification |
 | `notebooks/01–03` | Olist exploration/cleaning, baselines, improved models |
 | `notebooks/04–05` | DataCo cleaning/split and model comparison |
-| `models/approval/`, `models/handoff/` | Exported Olist real models + contracts |
+| `models/approval/`, `models/handoff/` | Historical Olist models + contracts (not used by UI) |
 | `models/dataco/` | Exported DataCo model + metadata + feature list |
 | `reports/` | CV/validation/routing/audit CSV reports |
-| `tests/` | 57 pytest tests (56 pass, 1 skipped by design) |
+| `tests/` | Pytest suite (plus React tests under `frontend/`) |
 | `Dockerfile.api`, `Dockerfile.ui`, `compose.yaml` | Container setup |
 
-## 3. Dataset 1 — DataCo (API + Score order page)
+## 3. Dataset 1 — DataCo (all active UI pages + API)
 
 ### 3.1 Cleaning and splitting (`notebooks/04_dataco_clean_split.ipynb`)
 
@@ -112,7 +122,7 @@ python scripts/export_dataco_model.py --threshold 0.45
 The script refuses to save unless item-level validation ROC AUC reproduces
 notebook 05 (`0.7834 ± 0.001`) and checks training enums/order aggregation.
 
-## 4. Dataset 2 — Olist (legacy UI pages)
+## 4. Dataset 2 — Olist (historical notebooks/artifacts only)
 
 ### 4.1 Prepared data
 
@@ -157,33 +167,56 @@ notebook 05 (`0.7834 ± 0.001`) and checks training enums/order aggregation.
 
 ## 5. Application
 
-### 5.1 Streamlit UI (`app/streamlit_app.py`)
+### 5.1 Streamlit backup UI (`app/streamlit_app.py`)
 
 - Login required before any page: username + bcrypt password hash from env;
   login failures throttled after **5 attempts for 5 minutes**; constant-time
   username check.
-- Four pages:
-  1. **Risk queue** — scores validation orders with the real approval model;
-     filters by approval date and customer state, risk-score threshold slider;
+- Five pages: **Risk queue**, **Order detail**, **Upload**, **Score order**, and
+  **Order map**. All scoring pages use DataCo:
+  1. **Risk queue** — scores `data/processed/dataco/val.parquet` item rows with
+     `models/dataco`, averages item probabilities per order; filters by order
+     date and customer state, risk-score threshold slider (defaults to `0.45`);
      shows flagged/matching counts, sorted table, CSV download.
-  2. **Order detail** — one order's risk score and main input features
-     (context only, not explanations).
-  3. **Upload** — CSV/Parquet with `order_id` + 148 prepared feature columns;
-     validates missing/non-numeric columns; returns only `order_id` and
-     `risk_score`; extra outcome columns never passed to the model.
+  2. **Order detail** — one order's averaged risk score plus its item/order
+     input features (context only, not explanations).
+  3. **Upload** — CSV/Parquet with `order_id` (or `Order Id`) + the 21 DataCo
+     item features; validates missing/invalid columns; averages probabilities
+     per order; returns only `order_id` and `risk_score`; extra outcome columns
+     never passed to the model.
   4. **Score order** — contract form calling FastAPI; server-side calls keep
      `CONTRACT_API_KEY` out of the browser.
-- **Real legacy model wiring (`app/model.py`):** loads
-  `models/approval/pipeline.joblib` + `input_columns.json`,
-  `IS_PLACEHOLDER = False`. Decodes the 4 one-hot categoricals back to raw
-  categoricals, maps the 21 prepared numeric columns, passes the **10 newer
-  causal history features** (absent from the 148 prepared columns) as `NaN` so
-  the pipeline's training-fitted median imputer fills them.
-  Limitation: these legacy scores are approval-model scores without the 10
-  history features and without handoff routing; they are not identical to the
-  notebook 03 routed validation metrics.
+  5. **Order map** — sampled DataCo orders plotted as arcs from order
+     coordinates to destination country centers.
+- **Model wiring (`app/model.py`):** loads and validates the
+  `models/dataco/` artifact through `app/contract.py` and scores item rows with
+  the 21 features from `models/dataco/features.json`; `is_late` and other
+  outcome columns are never passed to the model.
+- If `val.parquet` is missing or unreadable, the UI clearly labels deterministic
+  synthetic demo data instead.
 
-### 5.2 FastAPI service (`app/api.py`, `app/contract.py`, `app/security.py`)
+### 5.2 React UI (`frontend/`) and BFF (`app/ui_server.py`)
+
+- Vite + React pages with feature parity: **Risk queue**, **Order detail**,
+  **Upload**, **Score order**, **Order map**, **Assistant**, plus login.
+- Browser talks only to the BFF; secrets (`CONTRACT_API_KEY`,
+  `UI_PASSWORD_HASH`, `UI_SESSION_SECRET`) stay server-side. Login uses an
+  HttpOnly, SameSite=Lax signed session cookie; login lockout is preserved.
+- BFF endpoints: `/ui/api/login`, `/ui/api/logout`, `/ui/api/session`,
+  `/ui/api/risk-queue`, `/ui/api/risk-queue.csv`, `/ui/api/orders`,
+  `/ui/api/orders/{id}`, `/ui/api/upload`, `/ui/api/upload/schema`,
+  `/ui/api/order-map`, and `POST /ui/api/assistant`. State-changing requests
+  require `X-UI-Request: 1`; uploads are limited to 10 MB.
+- Risk queue / order detail / upload use the same DataCo helpers as Streamlit
+  (`app/data.py`, `app/upload.py`, `app/model.py`), so both UIs score and label
+  DataCo orders consistently.
+- **Assistant (`app/rag.py`):** non-agentic RAG over `report.md`, `README.md`,
+  and `frontend/README.md` using deterministic local retrieval and Ollama
+  (`OLLAMA_BASE_URL=http://127.0.0.1:11434`, `RAG_MODEL=qwen2.5:3b`,
+  `RAG_TOP_K=4`, `RAG_TIMEOUT_SECONDS=120`). No tools, browsing, or outside
+  knowledge; returns `{answer, sources, model}`.
+
+### 5.3 FastAPI service (`app/api.py`, `app/contract.py`, `app/security.py`)
 
 - `GET /health` — public, returns `{"status": "ok"}`.
 - `POST /api/predictions` — requires `Authorization: Bearer $CONTRACT_API_KEY`
@@ -208,10 +241,10 @@ notebook 05 (`0.7834 ± 0.001`) and checks training enums/order aggregation.
 - Model loading verifies artifact completeness, feature/target consistency,
   fixed enums, allowed library versions, `predict_proba`, and feature count.
 
-### 5.3 UI ↔ API boundary (`app/ui_services.py`)
+### 5.4 UI ↔ API boundary (`app/ui_services.py`)
 
-- Streamlit server calls the API over HTTP using `API_BASE_URL` and the API key
-  server-side; no key reaches the browser.
+- Streamlit and React BFF servers call the API over HTTP using `API_BASE_URL`
+  and the API key server-side; no key reaches the browser.
 - Errors are translated to safe user-facing messages (401, 413, 429, 5xx,
   timeout/network, 422 field details, invalid response shape).
 
@@ -238,36 +271,40 @@ python -c "import bcrypt, getpass; print(bcrypt.hashpw(getpass.getpass().encode(
   `app/` and `models/dataco/`.
 - **UI image** (`Dockerfile.ui`): same base/non-root/`libgomp1`; installs
   `requirements-ui.txt` (streamlit, pandas, numpy, pyarrow, bcrypt, httpx,
-  joblib, scikit-learn, lightgbm); copies `app/`, `models/dataco/`,
-  `models/approval/`.
+  joblib, scikit-learn, lightgbm); copies `app/`, `models/dataco/`.
 - **Compose** (`compose.yaml`):
   - `api` on `127.0.0.1:8000`, healthcheck `GET /health` every 5 s
     (3 s timeout, 12 retries), restarts unless-stopped.
   - `ui` on `127.0.0.1:8501`, depends on `api` healthy, restarts unless-stopped,
-    read-only bind mount `./data/processed/brazillian e-commerce` →
-    `/app/data/processed/brazillian e-commerce` so the UI uses the real Olist
-    validation split (without the mount it falls back to labelled synthetic
-    demo data).
+    read-only bind mount `./data/processed/dataco` →
+    `/app/data/processed/dataco` so the UI uses the real DataCo validation split
+    (without the mount it falls back to labelled synthetic demo data).
 - `data/` is excluded from the Docker build context via `.dockerignore`.
 
 ## 8. Testing
 
-`python -m pytest` → **56 passed, 1 skipped** (the placeholder-hash test skips
-because the real model is enabled). Test coverage by file:
+Backend: `python -m pytest` (all passing). Frontend: `npm test` and
+`npm run build` from `frontend/`. Test coverage by file:
 
 - `tests/test_api.py` — health, prediction contract, feature derivation and
   item averaging, 422/extra-field sanitization, unseen enum values, auth
   failures, oversized body, rate limit, startup failure without key/artifact,
   artifact metadata matches contract/notebook metrics.
-- `tests/test_data.py` — validation split loading without outcomes, synthetic
-  fallback, leakage schema rejection, one-hot decoding, risk-queue filters/sort/
-  CSV, model input excludes outcomes, bad model outputs rejected.
+- `tests/test_data.py` — DataCo validation split loading without outcomes,
+  synthetic fallback, leakage schema rejection, risk-queue filters/sort/CSV,
+  model input excludes outcomes, order averaging, bad model outputs rejected.
 - `tests/test_model.py` — index preservation, score range/finiteness,
-  determinism/row-order independence, empty input, order_id validation, real
-  model depends on features not order_id.
-- `tests/test_upload.py` — CSV/Parquet scoring, missing columns, extra outcome
-  columns not passed, empty/unsupported/bad IDs, non-numeric values.
-- `tests/test_features.py` — causal processing-time feature tests for Olist.
+  determinism/row-order independence, empty input, missing-feature rejection,
+  real model depends on features.
+- `tests/test_upload.py` — CSV/Parquet scoring, `Order Id` alias, order
+  averaging, missing columns, extra outcome columns not passed,
+  empty/unsupported/bad IDs, invalid numeric/categorical values.
+- `tests/test_ui_server.py` — React BFF session auth, risk queue, order detail,
+  upload, order map, assistant endpoint, CSRF header, limits.
+- `tests/test_rag.py` — local retrieval and RAG response handling.
+- `tests/test_order_map.py` — DataCo map data loading and safe columns.
+- `tests/test_features.py` — causal processing-time feature tests for Olist
+  (historical notebooks/artifacts only).
 - `tests/test_ui_services.py` — bcrypt login helpers/throttle, env validation,
   API auth header/error sanitization, fixed contract schema.
 
@@ -301,20 +338,18 @@ URLs: API `http://127.0.0.1:8000/health`; UI `http://127.0.0.1:8501`.
 3. **Local uvicorn did not see `.env`:** app reads process environment only;
    for local runs env vars must be loaded into the shell (or use Compose).
 4. **UI used placeholder scores:** `app/model.py` originally returned a SHA-256
-   hash of `order_id` (`IS_PLACEHOLDER = True`). Replaced with the real Olist
-   approval pipeline; UI image gained `scikit-learn`/`joblib`/`lightgbm`,
-   `models/approval`, and `libgomp1` (LightGBM's native library otherwise fails
-   to load in the slim UI image).
+   hash of `order_id` (`IS_PLACEHOLDER = True`). Replaced first with the Olist
+   approval pipeline and later migrated to the DataCo pipeline (both UIs); UI
+   image gained `scikit-learn`/`joblib`/`lightgbm` and `libgomp1` (LightGBM's
+   native library otherwise fails to load in the slim UI image).
 5. **UI showed synthetic demo data in Docker:** `data/` is not in the image;
-   added the read-only validation-data volume mount to the `ui` service.
+   added the read-only DataCo validation-data volume mount to the `ui` service.
 
 ## 11. Limitations and possible future work
 
-- Legacy Olist pages use the approval model only (no handoff routing) and
-  impute the 10 newer causal history features with training medians, since the
-  prepared 148-column files do not contain them. For full notebook 03 parity,
-  compute those features from raw Olist data or export a model trained on the
-  148 prepared features.
+- The Olist model path is retained only for historical notebooks/artifacts; the
+  UI and API both use DataCo. Streamlit and React scoring helpers are shared,
+  but the React UI is not yet wired into `compose.yaml`/Dockerfiles.
 - DataCo model is validated on 2017–2018 historical data; no monitoring/drift
   detection or retraining pipeline is implemented.
 - Rate limiter and login throttle are in-memory per process (single container);

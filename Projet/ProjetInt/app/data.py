@@ -1,8 +1,7 @@
-"""Prepared-data loading, leakage guards, and risk-queue helpers."""
+"""DataCo validation-data loading, leakage guards, and risk-queue helpers."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
@@ -13,105 +12,34 @@ import pyarrow.parquet as pq
 
 from app import model
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR_CANDIDATES = (
-    REPO_ROOT / "data" / "processed" / "brazillian e-commerce",
-    REPO_ROOT / "data" / "brazillian e-commerce" / "processed",
-)
-DICTIONARY_FILENAME = "data_dictionary.json"
-VALIDATION_FILENAME = "validation.parquet"
-
-NUMERIC_FEATURE_COLUMNS = [
-    "purchase_month",
-    "purchase_weekday",
-    "purchase_hour",
-    "approval_delay_hours",
-    "days_approval_to_estimated_delivery",
-    "days_approval_to_shipping_limit",
-    "n_items",
-    "n_sellers",
-    "n_products",
-    "total_price",
-    "total_freight",
-    "total_weight_g",
-    "total_volume_cm3",
-    "payment_installments",
-    "seller_customer_distance_km",
-    "seller_past_n",
-    "seller_past_late_rate",
-    "seller_past_handling_hours",
-    "route_past_n",
-    "route_past_late_rate",
-    "route_past_handling_hours",
-]
-
-CATEGORY_VALUES = {
-    "primary_category": [
-        "agro_industry_and_commerce", "air_conditioning", "art",
-        "arts_and_craftmanship", "audio", "auto", "baby", "bed_bath_table",
-        "books_general_interest", "books_imported", "books_technical",
-        "cds_dvds_musicals", "christmas_supplies", "cine_photo", "computers",
-        "computers_accessories", "consoles_games",
-        "construction_tools_construction", "construction_tools_lights",
-        "construction_tools_safety", "cool_stuff", "costruction_tools_garden",
-        "costruction_tools_tools", "diapers_and_hygiene", "drinks",
-        "dvds_blu_ray", "electronics", "fashio_female_clothing",
-        "fashion_bags_accessories", "fashion_childrens_clothes",
-        "fashion_male_clothing", "fashion_shoes", "fashion_sport",
-        "fashion_underwear_beach", "fixed_telephony", "flowers", "food",
-        "food_drink", "furniture_bedroom", "furniture_decor",
-        "furniture_living_room", "furniture_mattress_and_upholstery",
-        "garden_tools", "health_beauty", "home_appliances",
-        "home_appliances_2", "home_comfort_2", "home_confort",
-        "home_construction", "housewares", "industry_commerce_and_business",
-        "kitchen_dining_laundry_garden_furniture", "la_cuisine",
-        "luggage_accessories", "market_place", "music", "musical_instruments",
-        "office_furniture", "party_supplies", "pc_gamer", "perfumery",
-        "pet_shop", "security_and_services", "signaling_and_security",
-        "small_appliances", "small_appliances_home_oven_and_coffee",
-        "sports_leisure", "stationery", "tablets_printing_image", "telephony",
-        "toys", "unknown", "watches_gifts",
-    ],
-    "payment_type": ["boleto", "credit_card", "debit_card", "unknown", "voucher"],
-    "customer_state": [
-        "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG",
-        "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR",
-        "RS", "SC", "SE", "SP", "TO",
-    ],
-    "seller_state": [
-        "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
-        "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RS", "SC", "SE", "SP",
-    ],
-}
-DECODED_CATEGORY_COLUMNS = tuple(CATEGORY_VALUES)
-ENCODED_PREFIXES = tuple(f"{name}_" for name in DECODED_CATEGORY_COLUMNS)
-FALLBACK_FEATURE_COLUMNS = NUMERIC_FEATURE_COLUMNS + [
-    f"{source}_{value}"
-    for source, values in CATEGORY_VALUES.items()
-    for value in values
-]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR_CANDIDATES = (PROJECT_ROOT / "data" / "processed" / "dataco",)
+VALIDATION_FILENAME = "val.parquet"
+ORDER_ID_COLUMN = "order_id"
+ORDER_DATE_COLUMN = "order_date"
+CUSTOMER_STATE_FEATURE = "Customer State"
 
 BANNED_MODEL_COLUMNS = frozenset(
     {
         "is_late",
-        "order_status",
-        "order_delivered_carrier_date",
-        "order_delivered_customer_date",
-        "delivered_date",
-        "order_estimated_delivery_date",
+        "Late_delivery_risk",
+        "Delivery Status",
+        "Days for shipping (real)",
     }
 )
-NON_FEATURE_IDENTIFIERS = frozenset({"order_id", "order_approved_at"})
+NON_FEATURE_IDENTIFIERS = frozenset(
+    {"order_id", "order_date", "Order Id", "order date (DateOrders)"}
+)
 RISK_QUEUE_COLUMNS = [
     "order_id",
-    "order_approved_at",
+    "order_date",
     "customer_state",
     "risk_score",
 ]
 
 
 class MissingColumnsError(ValueError):
-    """Raised when a scoring input lacks required prepared columns."""
+    """Raised when a scoring input lacks required columns."""
 
     def __init__(self, missing: Sequence[str]):
         self.missing = list(missing)
@@ -123,8 +51,11 @@ class MissingColumnsError(ValueError):
 
 @dataclass
 class DemoData:
-    orders: pd.DataFrame
+    items: pd.DataFrame
     feature_columns: list[str]
+    numeric_columns: list[str]
+    categorical_columns: list[str]
+    threshold: float
     source_label: str
     synthetic: bool
     fallback_reason: str = ""
@@ -161,155 +92,193 @@ def prepare_model_input(
     missing = [column for column in required if column not in df.columns]
     if missing:
         raise MissingColumnsError(missing)
-    return df.loc[:, required].copy()
+    model_input = df.loc[:, required].copy()
+    order_ids = model_input["order_id"]
+    if order_ids.isna().any() or order_ids.astype(str).str.strip().eq("").any():
+        raise ValueError("order_id contains missing or blank values")
+    return model_input
 
 
-def score_orders(df: pd.DataFrame, feature_columns: Sequence[str]) -> pd.Series:
+def score_items(
+    df: pd.DataFrame, feature_columns: Sequence[str]
+) -> pd.Series:
+    """Score item rows without passing outcomes or identifiers to the model."""
     model_input = prepare_model_input(df, feature_columns)
-    scores = model.predict_late_risk(model_input)
+    scores = model.predict_item_probabilities(
+        model_input.loc[:, list(feature_columns)]
+    )
     if not isinstance(scores, pd.Series):
-        raise ValueError("predict_late_risk must return a pandas Series")
+        raise ValueError("Model must return a pandas Series")
     if not scores.index.equals(model_input.index):
-        raise ValueError("predict_late_risk must preserve the input index")
+        raise ValueError("Model scores must preserve the input index")
     try:
         scores = pd.to_numeric(scores, errors="raise").astype("float64")
     except (TypeError, ValueError) as exc:
-        raise ValueError("predict_late_risk must return numeric scores") from exc
+        raise ValueError("Model scores must be numeric") from exc
     if scores.isna().any() or not scores.between(0, 1).all():
-        raise ValueError("predict_late_risk scores must be finite and in [0, 1]")
+        raise ValueError("Model scores must be finite and in [0, 1]")
     return scores.rename("risk_score")
 
 
-def decode_onehot(df: pd.DataFrame, prefix: str) -> pd.Series:
-    columns = [column for column in df.columns if column.startswith(prefix)]
-    if not columns or df.empty:
-        return pd.Series(["unknown"] * len(df), index=df.index, dtype="object")
-    values = (
-        df[columns]
-        .apply(pd.to_numeric, errors="coerce")
-        .fillna(0)
-        .to_numpy(dtype=float)
+def score_orders(
+    items: pd.DataFrame, feature_columns: Sequence[str]
+) -> pd.DataFrame:
+    """Average item probabilities per order_id."""
+    item_scores = score_items(items, feature_columns)
+    work = pd.DataFrame(
+        {
+            "order_id": items["order_id"].astype(str),
+            "risk_score": item_scores.to_numpy(),
+        },
+        index=items.index,
     )
-    has_value = values.max(axis=1) > 0.5
-    labels = np.asarray([column[len(prefix):] for column in columns], dtype=object)
-    decoded = np.where(has_value, labels[values.argmax(axis=1)], "unknown")
-    return pd.Series(decoded, index=df.index, dtype="object")
+    return work.groupby("order_id", as_index=False, sort=True)[
+        "risk_score"
+    ].mean()
 
 
-def _add_decoded_categories(orders: pd.DataFrame) -> pd.DataFrame:
-    orders = orders.copy()
-    for source in DECODED_CATEGORY_COLUMNS:
-        orders[source] = decode_onehot(orders, f"{source}_")
-    return orders
+def order_score_table(
+    items: pd.DataFrame, feature_columns: Sequence[str]
+) -> pd.DataFrame:
+    """Return order_id, order_date, customer_state, and averaged risk_score."""
+    required = ["order_id", "order_date", CUSTOMER_STATE_FEATURE]
+    missing = [column for column in required if column not in items.columns]
+    if missing:
+        raise MissingColumnsError(missing)
+    scores = score_orders(items, feature_columns)
+    metadata = (
+        items.loc[:, required]
+        .assign(order_id=lambda frame: frame["order_id"].astype(str))
+        .drop_duplicates(subset=["order_id"], keep="first")
+        .rename(columns={CUSTOMER_STATE_FEATURE: "customer_state"})
+    )
+    return metadata.merge(scores, on="order_id", how="inner")
 
 
 def find_data_dir() -> Path | None:
     for candidate in DATA_DIR_CANDIDATES:
-        if (candidate / DICTIONARY_FILENAME).is_file() and (
-            candidate / VALIDATION_FILENAME
-        ).is_file():
+        if (candidate / VALIDATION_FILENAME).is_file():
             return candidate
     return None
 
 
 def _read_validation(data_dir: Path) -> DemoData:
-    dictionary_path = data_dir / DICTIONARY_FILENAME
-    validation_path = data_dir / VALIDATION_FILENAME
-    dictionary = json.loads(dictionary_path.read_text(encoding="utf-8"))
-    feature_columns = list(dictionary["feature_columns"])
+    artifact = model.get_artifact()
+    feature_columns = list(artifact.features)
     validate_feature_schema(feature_columns)
 
+    validation_path = data_dir / VALIDATION_FILENAME
     schema_names = set(pq.read_schema(validation_path).names)
-    load_columns = ["order_id", "order_approved_at", *feature_columns]
+    load_columns = ["Order Id", "order date (DateOrders)", *feature_columns]
     missing = [column for column in load_columns if column not in schema_names]
     if missing:
         raise ValueError(
-            "validation.parquet is missing required columns: " + ", ".join(missing)
+            "val.parquet is missing required columns: " + ", ".join(missing)
         )
 
-    orders = pq.read_table(validation_path, columns=load_columns).to_pandas()
-    if orders.empty:
-        raise ValueError("validation.parquet contains no rows")
-    if orders["order_id"].isna().any() or (
-        orders["order_id"].astype(str).str.strip().eq("").any()
-    ):
-        raise ValueError("validation.parquet has missing or blank order_id values")
-    if orders["order_id"].duplicated().any():
-        raise ValueError("validation.parquet has duplicate order_id values")
-    orders["order_approved_at"] = pd.to_datetime(
-        orders["order_approved_at"], errors="raise"
+    items = pq.read_table(validation_path, columns=load_columns).to_pandas()
+    if items.empty:
+        raise ValueError("val.parquet contains no rows")
+    order_ids = items["Order Id"]
+    if order_ids.isna().any() or order_ids.astype(str).str.strip().eq("").any():
+        raise ValueError("val.parquet has missing or blank Order Id values")
+    items["order_id"] = order_ids.astype(str).str.strip()
+    items["order_date"] = pd.to_datetime(
+        items["order date (DateOrders)"], errors="raise"
     )
-    orders = _add_decoded_categories(orders)
+    items = items.loc[:, ["order_id", "order_date", *feature_columns]]
 
     try:
-        shown_path = validation_path.resolve().relative_to(REPO_ROOT).as_posix()
+        shown_path = validation_path.resolve().relative_to(PROJECT_ROOT).as_posix()
     except ValueError:
         shown_path = validation_path.name
     return DemoData(
-        orders=orders,
+        items=items,
         feature_columns=feature_columns,
+        numeric_columns=list(artifact.numeric_columns),
+        categorical_columns=list(artifact.categorical_columns),
+        threshold=float(artifact.threshold),
         source_label=f"Validation set ({shown_path})",
         synthetic=False,
     )
 
 
 def _synthetic_demo(reason: str) -> DemoData:
-    rng = np.random.default_rng(20261228)
-    count = 240
-    order_ids = [f"SYN-{index:06d}" for index in range(1, count + 1)]
-    start = pd.Timestamp("2018-04-15 23:50:12")
-    approval_offsets = np.sort(rng.integers(0, 67 * 24 * 3600, count))
-    approved_at = start + pd.to_timedelta(approval_offsets, unit="s")
-    approval_delay_hours = rng.uniform(0.1, 48.0, count)
-    purchase_time = approved_at - pd.to_timedelta(approval_delay_hours, unit="h")
+    artifact = model.get_artifact()
+    rng = np.random.default_rng(20261229)
+    order_count = 240
+    start = pd.Timestamp("2017-03-16 15:09:00")
+    offsets = np.sort(rng.integers(0, 174 * 24 * 3600, order_count))
+    order_dates = start + pd.to_timedelta(offsets, unit="s")
 
-    n_items = rng.integers(1, 5, count).astype(float)
-    numeric = pd.DataFrame(
-        {
-            "purchase_month": purchase_time.month.astype(float),
-            "purchase_weekday": purchase_time.day_of_week.astype(float),
-            "purchase_hour": purchase_time.hour.astype(float),
-            "approval_delay_hours": approval_delay_hours,
-            "days_approval_to_estimated_delivery": rng.integers(8, 46, count).astype(float),
-            "days_approval_to_shipping_limit": rng.uniform(1.0, 12.0, count),
+    shipping_modes = ["Standard Class", "Second Class", "First Class", "Same Day"]
+    payment_types = ["DEBIT", "TRANSFER", "PAYMENT", "CASH"]
+    markets = ["LATAM", "Europe", "Pacific Asia", "USCA", "Africa"]
+    regions = ["Caribbean", "Western Europe", "Eastern Asia", "Oceania", "North America"]
+    countries = ["Estados Unidos", "Francia", "Australia", "Alemania", "Brasil"]
+    states = ["CA", "TX", "NY", "FL", "PA", "IL", "OH", "GA", "NC", "MI"]
+    cities = ["Los Angeles", "Houston", "New York", "Miami", "Chicago"]
+    segments = ["Consumer", "Corporate", "Home Office"]
+    categories = ["Sports", "Fishing", "Electronics", "Clothing", "Books"]
+    departments = ["Fan Shop", "Apparel", "Golf", "Footwear", "Technology"]
+
+    rows = []
+    for index in range(order_count):
+        order_date = order_dates[index]
+        order_id = f"SYN-{index + 1:06d}"
+        n_items = int(rng.integers(1, 4))
+        quantities = rng.integers(1, 4, n_items)
+        totals = np.round(rng.lognormal(3.8, 0.6, n_items), 2)
+        discounts = np.round(rng.uniform(0.0, 0.3, n_items), 3)
+        market_pick = int(rng.integers(0, len(markets)))
+        state_pick = int(rng.integers(0, len(states)))
+        base = {
+            "Shipping Mode": shipping_modes[int(rng.integers(0, len(shipping_modes)))],
+            "Type": payment_types[int(rng.integers(0, len(payment_types)))],
+            "Market": markets[market_pick],
+            "Order Region": regions[market_pick],
+            "Order Country": countries[market_pick],
+            "Order State": states[state_pick],
+            "Order City": cities[int(rng.integers(0, len(cities)))],
+            "Customer Segment": segments[int(rng.integers(0, len(segments)))],
+            "Customer State": states[state_pick],
+            "order_month": int(order_date.month),
+            "order_day_of_week": int(order_date.day_of_week),
+            "order_hour": int(order_date.hour),
+            "is_weekend": int(order_date.day_of_week >= 5),
             "n_items": n_items,
-            "n_sellers": rng.integers(1, 3, count).astype(float),
-            "n_products": rng.integers(1, n_items.astype(int) + 1).astype(float),
-            "total_price": np.round(rng.lognormal(4.3, 0.8, count), 2),
-            "total_freight": np.round(rng.lognormal(2.8, 0.6, count), 2),
-            "total_weight_g": np.round(rng.uniform(200, 8000, count), 1),
-            "total_volume_cm3": np.round(rng.uniform(500, 40000, count), 1),
-            "payment_installments": rng.integers(1, 11, count).astype(float),
-            "seller_customer_distance_km": np.round(rng.uniform(20, 2500, count), 2),
-            "seller_past_n": rng.integers(0, 51, count).astype(float),
-            "seller_past_late_rate": rng.uniform(0.0, 0.35, count),
-            "seller_past_handling_hours": rng.uniform(24, 120, count),
-            "route_past_n": rng.integers(0, 51, count).astype(float),
-            "route_past_late_rate": rng.uniform(0.0, 0.35, count),
-            "route_past_handling_hours": rng.uniform(24, 120, count),
-        },
-        index=pd.RangeIndex(count),
-    )
-    encoded = {}
-    for source, values in CATEGORY_VALUES.items():
-        picks = rng.integers(0, len(values), count)
-        for position, value in enumerate(values):
-            encoded[f"{source}_{value}"] = (picks == position).astype(float)
-    features = pd.concat(
-        [numeric, pd.DataFrame(encoded, index=numeric.index)], axis=1
-    ).loc[:, FALLBACK_FEATURE_COLUMNS]
-
-    orders = pd.DataFrame(
-        {
-            "order_id": order_ids,
-            "order_approved_at": approved_at,
+            "total_quantity": int(quantities.sum()),
+            "total_order_value": float(np.round(totals.sum(), 2)),
         }
-    )
-    orders = pd.concat([orders, features], axis=1)
-    orders = _add_decoded_categories(orders)
+        for item_index in range(n_items):
+            row = dict(base)
+            row.update(
+                {
+                    "Category Name": categories[
+                        int(rng.integers(0, len(categories)))
+                    ],
+                    "Department Name": departments[
+                        int(rng.integers(0, len(departments)))
+                    ],
+                    "Order Item Quantity": int(quantities[item_index]),
+                    "Order Item Total": float(totals[item_index]),
+                    "Order Item Discount Rate": float(discounts[item_index]),
+                    "order_id": order_id,
+                    "order_date": order_date,
+                }
+            )
+            rows.append(row)
+
+    feature_columns = list(artifact.features)
+    items = pd.DataFrame(rows).loc[
+        :, ["order_id", "order_date", *feature_columns]
+    ]
     return DemoData(
-        orders=orders,
-        feature_columns=list(FALLBACK_FEATURE_COLUMNS),
+        items=items,
+        feature_columns=feature_columns,
+        numeric_columns=list(artifact.numeric_columns),
+        categorical_columns=list(artifact.categorical_columns),
+        threshold=float(artifact.threshold),
         source_label=f"SYNTHETIC DEMO DATA ({reason})",
         synthetic=True,
         fallback_reason=reason,
@@ -320,9 +289,7 @@ def load_demo_data(data_dir: Path | str | None = None) -> DemoData:
     if data_dir is None:
         found = find_data_dir()
         if found is None:
-            return _synthetic_demo(
-                "data_dictionary.json and validation.parquet were not found"
-            )
+            return _synthetic_demo("val.parquet was not found")
         data_dir = found
     data_dir = Path(data_dir)
     try:
@@ -340,15 +307,15 @@ def build_risk_queue(
     states: Sequence[str] | None,
     threshold: float,
 ) -> tuple[pd.DataFrame, int]:
-    required = ["order_id", "order_approved_at", "customer_state", "risk_score"]
+    required = ["order_id", "order_date", "customer_state", "risk_score"]
     missing = [column for column in required if column not in scored_orders.columns]
     if missing:
         raise MissingColumnsError(missing)
 
     start = pd.Timestamp(start_date).date()
     end = pd.Timestamp(end_date).date()
-    approved_dates = scored_orders["order_approved_at"].dt.date
-    mask = (approved_dates >= start) & (approved_dates <= end)
+    order_dates = scored_orders["order_date"].dt.date
+    mask = (order_dates >= start) & (order_dates <= end)
     selected_states = list(states) if states else []
     if selected_states:
         mask &= scored_orders["customer_state"].isin(selected_states)
@@ -382,17 +349,30 @@ def _format_feature_value(value) -> str:
     return f"{number:.4f}".rstrip("0").rstrip(".")
 
 
-def main_feature_table(row: pd.Series, feature_columns: Sequence[str]) -> pd.DataFrame:
-    numeric_features = [
-        column
-        for column in feature_columns
-        if not column.startswith(ENCODED_PREFIXES)
-    ]
+def main_feature_table(
+    row: pd.Series, feature_columns: Sequence[str]
+) -> pd.DataFrame:
     rows = [
         {"feature": column, "value": _format_feature_value(row[column])}
-        for column in numeric_features
+        for column in feature_columns
     ]
-    for column in DECODED_CATEGORY_COLUMNS:
-        if column in row.index:
-            rows.append({"feature": column, "value": str(row[column])})
+    return pd.DataFrame(rows, columns=["feature", "value"])
+
+
+def order_detail_features(
+    order_items: pd.DataFrame, feature_columns: Sequence[str]
+) -> pd.DataFrame:
+    if order_items.empty:
+        return pd.DataFrame(columns=["feature", "value"])
+    if len(order_items) == 1:
+        return main_feature_table(order_items.iloc[0], feature_columns)
+    rows = []
+    for item_number, (_, row) in enumerate(order_items.iterrows(), start=1):
+        for column in feature_columns:
+            rows.append(
+                {
+                    "feature": f"Item {item_number} - {column}",
+                    "value": _format_feature_value(row[column]),
+                }
+            )
     return pd.DataFrame(rows, columns=["feature", "value"])

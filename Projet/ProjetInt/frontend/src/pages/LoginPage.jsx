@@ -50,8 +50,8 @@ export default function LoginPage({ onLogin }) {
             <p className="eyebrow">DataCo operations</p>
             <h1>Spot late-delivery risk before it ships.</h1>
             <p className="auth-lede">
-              Score a single order against the trained approval model and
-              review the decision in seconds.
+              Score orders against the trained DataCo model and review the
+              risk decision in seconds.
             </p>
           </div>
 

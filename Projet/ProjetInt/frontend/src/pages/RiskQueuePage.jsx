@@ -164,7 +164,7 @@ export default function RiskQueuePage() {
       <PageHeader
         eyebrow="Operations"
         title="Risk queue"
-        description="Orders scored by the approval-time model, filtered by approval date, customer state and risk threshold."
+        description="Orders scored by the DataCo model, filtered by order date, customer state and risk threshold."
       />
 
       {meta && <SourceNotice {...meta} />}
@@ -189,7 +189,7 @@ export default function RiskQueuePage() {
               <div>
                 <h3>Filters</h3>
                 <p className="card-hint">
-                  Narrow the queue by approval date, customer state or risk
+                  Narrow the queue by order date, customer state or risk
                   threshold.
                 </p>
               </div>
@@ -197,7 +197,7 @@ export default function RiskQueuePage() {
 
             <div className="field-grid cols-3">
               <label className="field">
-                <span className="field-label">Approved from</span>
+                <span className="field-label">Order date from</span>
                 <input
                   type="date"
                   value={filters.start}
@@ -209,7 +209,7 @@ export default function RiskQueuePage() {
                 />
               </label>
               <label className="field">
-                <span className="field-label">Approved to</span>
+                <span className="field-label">Order date to</span>
                 <input
                   type="date"
                   value={filters.end}
@@ -314,7 +314,7 @@ export default function RiskQueuePage() {
                       <thead>
                         <tr>
                           <th>Order ID</th>
-                          <th>Approved at</th>
+                          <th>Order date</th>
                           <th>Customer state</th>
                           <th className="num">Risk score</th>
                         </tr>
@@ -323,7 +323,7 @@ export default function RiskQueuePage() {
                         {result.rows.map((row) => (
                           <tr key={row.order_id}>
                             <td className="mono">{row.order_id}</td>
-                            <td>{formatDateTime(row.order_approved_at)}</td>
+                            <td>{formatDateTime(row.order_date)}</td>
                             <td>{row.customer_state}</td>
                             <td className="num">
                               {formatScore(row.risk_score)}

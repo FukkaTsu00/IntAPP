@@ -18,7 +18,6 @@ RUN pip install --no-cache-dir -r requirements-ui.txt
 
 COPY app ./app
 COPY models/dataco ./models/dataco
-COPY models/approval ./models/approval
 
 USER appuser
 EXPOSE 8501

@@ -73,7 +73,7 @@ export default function UploadPage() {
       <PageHeader
         eyebrow="Data"
         title="Upload prepared features"
-        description="Score a prepared CSV or Parquet table with the same feature schema used by the model."
+        description="Score a prepared CSV or Parquet table with the DataCo item feature schema; probabilities are averaged per order."
       />
 
       {schemaError && (
@@ -92,9 +92,8 @@ export default function UploadPage() {
       {schema && (
         <>
           <p className="caption muted upload-requirement">
-            Required: order_id plus {schema.feature_count} prepared feature
-            columns from the data dictionary. Accepted formats: CSV or
-            Parquet.
+            Required: order_id (or Order Id) plus {schema.feature_count} DataCo
+            item feature columns. Accepted formats: CSV or Parquet.
           </p>
 
           <section className="card">
@@ -181,8 +180,9 @@ export default function UploadPage() {
                 <div>
                   <p className="success-message">Scored {result.count} orders.</p>
                   <p className="card-hint">
-                    Only order_id and risk score are shown. Extra input columns,
-                    including outcomes, are not passed to the model.
+                    Item probabilities are averaged per order. Only order_id and
+                    risk score are shown; extra input columns, including
+                    outcomes, are not passed to the model.
                   </p>
                 </div>
                 <span className="count-pill">

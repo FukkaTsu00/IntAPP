@@ -299,26 +299,26 @@ def test_react_source_never_references_server_secrets():
 RISK_ORDERS = [
     {
         "order_id": "ORD-1",
-        "order_approved_at": pd.Timestamp("2018-05-02 10:15:00"),
-        "customer_state": "SP",
+        "order_date": pd.Timestamp("2018-05-02 10:15:00"),
+        "Customer State": "SP",
         "feature_a": 1.0,
     },
     {
         "order_id": "ORD-2",
-        "order_approved_at": pd.Timestamp("2018-05-03 12:00:00"),
-        "customer_state": "RJ",
+        "order_date": pd.Timestamp("2018-05-03 12:00:00"),
+        "Customer State": "RJ",
         "feature_a": 2.0,
     },
     {
         "order_id": "ORD-3",
-        "order_approved_at": pd.Timestamp("2018-05-04 09:00:00"),
-        "customer_state": "SP",
+        "order_date": pd.Timestamp("2018-05-04 09:00:00"),
+        "Customer State": "SP",
         "feature_a": 3.0,
     },
     {
         "order_id": "ORD-4",
-        "order_approved_at": pd.Timestamp("2018-06-01 09:00:00"),
-        "customer_state": "MG",
+        "order_date": pd.Timestamp("2018-06-01 09:00:00"),
+        "Customer State": "MG",
         "feature_a": 4.0,
     },
 ]
@@ -326,20 +326,20 @@ RISK_ORDERS = [
 DETAIL_ORDERS = [
     {
         "order_id": "ORD-A",
-        "order_approved_at": pd.Timestamp("2018-05-01 08:00:00"),
-        "customer_state": "SP",
+        "order_date": pd.Timestamp("2018-05-01 08:00:00"),
+        "Customer State": "SP",
         "feature_a": 10.0,
     },
     {
         "order_id": "ORD-B",
-        "order_approved_at": pd.Timestamp("2018-05-02 09:30:00"),
-        "customer_state": "RJ",
+        "order_date": pd.Timestamp("2018-05-02 09:30:00"),
+        "Customer State": "RJ",
         "feature_a": 2.5,
     },
     {
         "order_id": "ORD-C",
-        "order_approved_at": pd.Timestamp("2018-05-03 10:45:00"),
-        "customer_state": "MG",
+        "order_date": pd.Timestamp("2018-05-03 10:45:00"),
+        "Customer State": "MG",
         "feature_a": 7.0,
     },
 ]
@@ -351,8 +351,11 @@ def make_demo(orders=None, feature_columns=None, synthetic=True):
     if orders is None:
         orders = RISK_ORDERS
     return DemoData(
-        orders=pd.DataFrame(orders),
+        items=pd.DataFrame(orders),
         feature_columns=feature_columns,
+        numeric_columns=list(feature_columns),
+        categorical_columns=[],
+        threshold=0.45,
         source_label=(
             "SYNTHETIC DEMO DATA (test)"
             if synthetic
@@ -367,10 +370,15 @@ def patch_demo(monkeypatch, demo, scores=None):
     monkeypatch.setattr(ui_server, "load_demo_data", lambda: demo)
     if scores is not None:
 
-        def fake_score_orders(orders, feature_columns):
-            return pd.Series(scores, index=orders.index, name="risk_score")
+        def fake_order_score_table(items, feature_columns):
+            metadata = (
+                items.loc[:, ["order_id", "order_date", "Customer State"]]
+                .drop_duplicates(subset=["order_id"], keep="first")
+                .rename(columns={"Customer State": "customer_state"})
+            )
+            return metadata.assign(risk_score=list(scores))
 
-        monkeypatch.setattr(ui_server, "score_orders", fake_score_orders)
+        monkeypatch.setattr(ui_server, "order_score_table", fake_order_score_table)
 
 
 @pytest.mark.parametrize(
@@ -400,7 +408,7 @@ def test_risk_queue_endpoint_filters_and_exposes_counts(client, monkeypatch):
     assert data["min_date"] == "2018-05-02"
     assert data["max_date"] == "2018-06-01"
     assert data["states"] == ["MG", "RJ", "SP"]
-    assert data["threshold"] == 0.5
+    assert data["threshold"] == pytest.approx(0.45)
     assert data["flagged_count"] == 3
     assert data["matching_count"] == 4
     assert [row["order_id"] for row in data["rows"]] == [
@@ -408,7 +416,7 @@ def test_risk_queue_endpoint_filters_and_exposes_counts(client, monkeypatch):
         "ORD-1",
         "ORD-2",
     ]
-    assert data["rows"][1]["order_approved_at"] == "2018-05-02 10:15"
+    assert data["rows"][1]["order_date"] == "2018-05-02 10:15"
     assert data["rows"][0]["risk_score"] == pytest.approx(0.90)
     assert data["csv_filename"] == "synthetic_risk_queue.csv"
     assert API_KEY not in response.text
@@ -437,7 +445,7 @@ def test_risk_queue_endpoint_filters_and_exposes_counts(client, monkeypatch):
     )
     assert bad_range.status_code == 400
     assert bad_range.json() == {
-        "detail": "'Approved from' must be on or before 'Approved to'."
+        "detail": "'Order date from' must be on or before 'Order date to'."
     }
 
     bad_date = client.get(
@@ -470,6 +478,7 @@ def test_risk_queue_csv_download(client, monkeypatch):
     rows = list(csv.DictReader(io.StringIO(response.text)))
     assert len(rows) == 1
     assert rows[0]["order_id"] == "ORD-1"
+    assert rows[0]["order_date"] == "2018-05-02 10:15:00"
     assert rows[0]["customer_state"] == "SP"
     assert float(rows[0]["risk_score"]) == pytest.approx(0.8)
 
@@ -499,7 +508,7 @@ def test_orders_list_and_detail_endpoints(client, monkeypatch):
         "ORD-C",
     ]
     assert data["orders"][0]["risk_score"] == pytest.approx(0.9)
-    assert data["orders"][0]["order_approved_at"] == "2018-05-02 09:30"
+    assert data["orders"][0]["order_date"] == "2018-05-02 09:30"
 
     detail = client.get("/ui/api/orders/ORD-B")
     assert detail.status_code == 200
@@ -507,11 +516,10 @@ def test_orders_list_and_detail_endpoints(client, monkeypatch):
     assert payload == {
         "order_id": "ORD-B",
         "risk_score": pytest.approx(0.9),
-        "order_approved_at": "2018-05-02 09:30",
+        "order_date": "2018-05-02 09:30",
         "customer_state": "RJ",
         "features": [
             {"feature": "feature_a", "value": "2.5"},
-            {"feature": "customer_state", "value": "RJ"},
         ],
     }
 
@@ -528,7 +536,9 @@ def test_upload_schema_and_scoring(client, monkeypatch):
     monkeypatch.setattr(
         upload_module,
         "score_orders",
-        lambda df, columns: pd.Series([0.2, 0.8], index=df.index),
+        lambda df, columns: pd.DataFrame(
+            {"order_id": df["order_id"].astype(str), "risk_score": [0.2, 0.8]}
+        ),
     )
     login(client)
 

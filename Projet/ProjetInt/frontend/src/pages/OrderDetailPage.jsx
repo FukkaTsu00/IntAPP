@@ -150,9 +150,9 @@ export default function OrderDetailPage() {
                     </strong>
                   </div>
                   <div className="metric-card">
-                    <span className="metric-label">Approved at</span>
+                    <span className="metric-label">Order date</span>
                     <strong className="metric-value metric-value-sm">
-                      {detail.order_approved_at}
+                      {detail.order_date}
                     </strong>
                   </div>
                   <div className="metric-card">
@@ -165,8 +165,8 @@ export default function OrderDetailPage() {
 
                 <p className="caption muted detail-note">
                   Input features are shown for context only, not as explanations
-                  of the score. Scores come from the real approval-time model
-                  and depend on the order&apos;s input features.
+                  of the score. Scores come from the real DataCo model and
+                  depend on the order&apos;s input features.
                 </p>
               </>
             )}
