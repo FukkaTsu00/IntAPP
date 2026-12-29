@@ -31,9 +31,9 @@ from app.data import (
     MissingColumnsError,
     build_risk_queue,
     load_demo_data,
-    main_feature_table,
+    order_detail_features,
+    order_score_table,
     risk_queue_csv,
-    score_orders,
 )
 from app.order_map import (
     DEFAULT_CSV_PATH as ORDER_MAP_CSV_PATH,
@@ -73,7 +73,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 _LOGIN_MAX_FAILURES = 5
 _LOGIN_LOCKOUT_SECONDS = 300.0
-_APPROVED_AT_FORMAT = "%Y-%m-%d %H:%M"
+_DATE_FORMAT = "%Y-%m-%d %H:%M"
 
 
 @dataclass(frozen=True)
@@ -211,9 +211,9 @@ def _prediction_error_status(message: str) -> int:
     return 502
 
 
-def _format_approved_at(value: Any) -> str:
+def _format_date(value: Any) -> str:
     if hasattr(value, "strftime"):
-        return value.strftime(_APPROVED_AT_FORMAT)
+        return value.strftime(_DATE_FORMAT)
     return str(value)
 
 
@@ -226,12 +226,7 @@ def _demo_source_payload(demo: Any) -> dict[str, Any]:
 
 
 def _scored_orders(demo: Any) -> pd.DataFrame:
-    scores = score_orders(demo.orders, demo.feature_columns)
-    scored = demo.orders[
-        ["order_id", "order_approved_at", "customer_state"]
-    ].copy()
-    scored["risk_score"] = scores
-    return scored
+    return order_score_table(demo.items, demo.feature_columns)
 
 
 def _serialize_risk_rows(frame: pd.DataFrame) -> list[dict[str, Any]]:
@@ -240,9 +235,7 @@ def _serialize_risk_rows(frame: pd.DataFrame) -> list[dict[str, Any]]:
         rows.append(
             {
                 "order_id": str(row["order_id"]),
-                "order_approved_at": _format_approved_at(
-                    row["order_approved_at"]
-                ),
+                "order_date": _format_date(row["order_date"]),
                 "customer_state": str(row["customer_state"]),
                 "risk_score": float(row["risk_score"]),
             }
@@ -255,12 +248,15 @@ def _compute_risk_queue(
     start: str | None,
     end: str | None,
     states: list[str] | None,
-    threshold: float,
+    threshold: float | None,
 ) -> tuple[dict[str, Any], pd.DataFrame]:
     demo = load_demo_data()
+    resolved_threshold = float(
+        demo.threshold if threshold is None else threshold
+    )
     scored = _scored_orders(demo)
-    min_date = scored["order_approved_at"].min().date()
-    max_date = scored["order_approved_at"].max().date()
+    min_date = scored["order_date"].min().date()
+    max_date = scored["order_date"].max().date()
     state_options = sorted(
         scored["customer_state"].astype(str).unique().tolist()
     )
@@ -275,11 +271,11 @@ def _compute_risk_queue(
     if start_date > end_date:
         raise HTTPException(
             status_code=400,
-            detail="'Approved from' must be on or before 'Approved to'.",
+            detail="'Order date from' must be on or before 'Order date to'.",
         )
 
     flagged, matching_count = build_risk_queue(
-        scored, start_date, end_date, states or [], threshold
+        scored, start_date, end_date, states or [], resolved_threshold
     )
     flagged = flagged.loc[:, RISK_QUEUE_COLUMNS].reset_index(drop=True)
     csv_filename = (
@@ -292,7 +288,7 @@ def _compute_risk_queue(
         "start_date": start_date.isoformat(),
         "end_date": end_date.isoformat(),
         "states": state_options,
-        "threshold": float(threshold),
+        "threshold": resolved_threshold,
         "flagged_count": int(len(flagged)),
         "matching_count": int(matching_count),
         "rows": _serialize_risk_rows(flagged),
@@ -410,7 +406,7 @@ def create_app() -> FastAPI:
         start: str | None = Query(default=None),
         end: str | None = Query(default=None),
         states: list[str] | None = Query(default=None),
-        threshold: float = Query(default=0.5, ge=0.0, le=1.0),
+        threshold: float | None = Query(default=None, ge=0.0, le=1.0),
     ) -> dict[str, Any]:
         payload, _flagged = _compute_risk_queue(
             start=start, end=end, states=states, threshold=threshold
@@ -423,7 +419,7 @@ def create_app() -> FastAPI:
         start: str | None = Query(default=None),
         end: str | None = Query(default=None),
         states: list[str] | None = Query(default=None),
-        threshold: float = Query(default=0.5, ge=0.0, le=1.0),
+        threshold: float | None = Query(default=None, ge=0.0, le=1.0),
     ) -> Response:
         payload, flagged = _compute_risk_queue(
             start=start, end=end, states=states, threshold=threshold
@@ -463,20 +459,21 @@ def create_app() -> FastAPI:
         order_id: str, _: str = Depends(_require_session)
     ) -> dict[str, Any]:
         demo = load_demo_data()
-        scores = score_orders(demo.orders, demo.feature_columns)
-        detail = demo.orders.copy()
-        detail["risk_score"] = scores
-        matches = detail.loc[
-            detail["order_id"].astype(str) == str(order_id)
+        matches = demo.items.loc[
+            demo.items["order_id"].astype(str) == str(order_id)
         ]
         if matches.empty:
             raise HTTPException(status_code=404, detail="Order not found.")
-        row = matches.iloc[0]
-        features = main_feature_table(row, demo.feature_columns)
+        scored = _scored_orders(demo)
+        score_rows = scored.loc[scored["order_id"].astype(str) == str(order_id)]
+        if score_rows.empty:
+            raise HTTPException(status_code=404, detail="Order not found.")
+        row = score_rows.iloc[0]
+        features = order_detail_features(matches, demo.feature_columns)
         return {
             "order_id": str(row["order_id"]),
             "risk_score": float(row["risk_score"]),
-            "order_approved_at": _format_approved_at(row["order_approved_at"]),
+            "order_date": _format_date(row["order_date"]),
             "customer_state": str(row["customer_state"]),
             "features": [
                 {"feature": str(item["feature"]), "value": str(item["value"])}
@@ -512,7 +509,10 @@ def create_app() -> FastAPI:
         demo = load_demo_data()
         try:
             result = score_uploaded_table(
-                io.BytesIO(content), filename, demo.feature_columns
+                io.BytesIO(content),
+                filename,
+                demo.feature_columns,
+                demo.numeric_columns,
             )
         except MissingColumnsError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

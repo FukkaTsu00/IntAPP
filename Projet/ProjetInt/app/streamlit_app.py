@@ -14,14 +14,13 @@ if str(ROOT) not in sys.path:
 import pandas as pd
 import streamlit as st
 
-from app import model
 from app.data import (
     RISK_QUEUE_COLUMNS,
     build_risk_queue,
     load_demo_data,
-    main_feature_table,
+    order_detail_features,
+    order_score_table,
     risk_queue_csv,
-    score_orders,
 )
 from app.security import (
     LoginThrottle,
@@ -37,7 +36,6 @@ from app.ui_services import (
 from app.order_map import render_order_map_page
 from app.upload import MissingColumnsError, UploadError, score_uploaded_table
 
-PLACEHOLDER_BANNER = "PLACEHOLDER MODEL: scores are not real predictions"
 PAGES = ["Risk queue", "Order detail", "Upload", "Score order", "Order map"]
 _LOGIN_THROTTLE = LoginThrottle(max_failures=5, lockout_seconds=300)
 _LOGIN_KEY = "ui"
@@ -54,18 +52,16 @@ def _render_risk_queue(demo) -> None:
     st.header("Risk queue")
     _show_demo_source(demo)
 
-    scores = score_orders(demo.orders, demo.feature_columns)
-    scored = demo.orders[["order_id", "order_approved_at", "customer_state"]].copy()
-    scored["risk_score"] = scores
+    scored = order_score_table(demo.items, demo.feature_columns)
 
-    min_date = scored["order_approved_at"].min().date()
-    max_date = scored["order_approved_at"].max().date()
+    min_date = scored["order_date"].min().date()
+    max_date = scored["order_date"].max().date()
     states = sorted(scored["customer_state"].unique().tolist())
 
     date_from_col, date_to_col, state_col = st.columns(3)
     with date_from_col:
         start_date = st.date_input(
-            "Approved from",
+            "Order date from",
             value=min_date,
             min_value=min_date,
             max_value=max_date,
@@ -73,7 +69,7 @@ def _render_risk_queue(demo) -> None:
         )
     with date_to_col:
         end_date = st.date_input(
-            "Approved to",
+            "Order date to",
             value=max_date,
             min_value=min_date,
             max_value=max_date,
@@ -92,13 +88,13 @@ def _render_risk_queue(demo) -> None:
         "Risk score threshold",
         min_value=0.0,
         max_value=1.0,
-        value=0.50,
+        value=float(demo.threshold),
         step=0.01,
         format="%.2f",
         key="queue_threshold",
     )
     if start_date > end_date:
-        st.error("'Approved from' must be on or before 'Approved to'.")
+        st.error("'Order date from' must be on or before 'Order date to'.")
         return
 
     flagged, matching_count = build_risk_queue(
@@ -119,8 +115,8 @@ def _render_risk_queue(demo) -> None:
         width="stretch",
         column_config={
             "order_id": "Order ID",
-            "order_approved_at": st.column_config.DatetimeColumn(
-                "Approved at", format="YYYY-MM-DD HH:mm"
+            "order_date": st.column_config.DatetimeColumn(
+                "Order date", format="YYYY-MM-DD HH:mm"
             ),
             "customer_state": "Customer state",
             "risk_score": st.column_config.NumberColumn(
@@ -145,9 +141,7 @@ def _render_order_detail(demo) -> None:
     st.header("Order detail")
     _show_demo_source(demo)
 
-    scores = score_orders(demo.orders, demo.feature_columns)
-    detail = demo.orders.copy()
-    detail["risk_score"] = scores
+    detail = order_score_table(demo.items, demo.feature_columns)
     detail = detail.sort_values(
         ["risk_score", "order_id"], ascending=[False, True], kind="mergesort"
     )
@@ -157,16 +151,17 @@ def _render_order_detail(demo) -> None:
 
     score_col, date_col, state_col = st.columns(3)
     score_col.metric("Risk score", f"{row['risk_score']:.3f}")
-    date_col.metric("Approved at", row["order_approved_at"].strftime("%Y-%m-%d %H:%M"))
+    date_col.metric("Order date", row["order_date"].strftime("%Y-%m-%d %H:%M"))
     state_col.metric("Customer state", str(row["customer_state"]))
 
     st.caption(
         "Input features are shown for context only, not as explanations of the "
-        "score. Scores come from the real approval-time model and depend on the "
-        "order's input features."
+        "score. Scores come from the real DataCo model and depend on the "
+        "order's item and order input features."
     )
+    order_items = demo.items.loc[demo.items["order_id"] == selected_order_id]
     st.dataframe(
-        main_feature_table(row, demo.feature_columns),
+        order_detail_features(order_items, demo.feature_columns),
         hide_index=True,
         width="stretch",
         column_config={"feature": "Feature", "value": "Value"},
@@ -176,16 +171,19 @@ def _render_order_detail(demo) -> None:
 def _render_upload(demo) -> None:
     st.header("Upload prepared features")
     st.caption(
-        "Required: order_id plus "
-        f"{len(demo.feature_columns)} prepared feature columns from the data "
-        "dictionary. Accepted formats: CSV or Parquet."
+        "Required: order_id (or Order Id) plus "
+        f"{len(demo.feature_columns)} DataCo item feature columns. Item "
+        "probabilities are averaged per order. Accepted formats: CSV or Parquet."
     )
     uploaded = st.file_uploader("Upload CSV or Parquet", type=["csv", "parquet"])
     if uploaded is None:
         return
     try:
         result = score_uploaded_table(
-            uploaded, uploaded.name, demo.feature_columns
+            uploaded,
+            uploaded.name,
+            demo.feature_columns,
+            demo.numeric_columns,
         )
     except MissingColumnsError as exc:
         st.error(str(exc))
@@ -465,9 +463,6 @@ def main() -> None:
     if page == "Score order":
         _render_score_order(settings)
         return
-
-    if getattr(model, "IS_PLACEHOLDER", False):
-        st.warning(PLACEHOLDER_BANNER)
 
     demo = load_demo_data()
     if page == "Risk queue":

@@ -2,11 +2,14 @@
 
 React migration of the Streamlit UI with feature parity:
 
-- **Risk queue**: filter by approval date, customer state and risk score
-  threshold; download the flagged orders as CSV.
-- **Order detail**: inspect the score and input features of any order.
-- **Upload**: score a prepared CSV or Parquet file (max 10 MB) with the same
-  feature schema used by the model.
+- **Risk queue**: DataCo validation orders scored locally with `models/dataco`
+  (item probabilities averaged per order); filter by order date, customer state
+  and risk score threshold (default `0.45`); download flagged orders as CSV.
+- **Order detail**: inspect one order's averaged score and its item/order input
+  features.
+- **Upload**: score a prepared CSV or Parquet file (max 10 MB) with `order_id`
+  (or `Order Id`) plus the 21 DataCo item features; probabilities are averaged
+  per order.
 - **Score order**: score a single order through the prediction API.
 - **Order map**: approximate line from an order's coordinates to its
   destination country center (deck.gl + MapLibre; the Carto basemap tiles
@@ -16,7 +19,8 @@ React migration of the Streamlit UI with feature parity:
   and calls Ollama with `qwen2.5:3b`. No browsing, tools, or outside knowledge
   are used.
 
-Additive migration: the Streamlit app remains the backup UI and is unchanged.
+The Streamlit app remains the backup UI and shares the same DataCo model, data
+loading, and upload scoring helpers.
 
 - React frontend: `frontend/` (Vite + React)
 - Server-side BFF: `app/ui_server.py` (FastAPI)
@@ -32,6 +36,8 @@ session cookie; login lockout and the API rate limit are preserved.
 - Python environment with `requirements-api.txt` and `requirements-ui.txt`
   installed (e.g. the existing `Projet/ProjetInt/.venv`). `requirements-ui.txt`
   includes `itsdangerous` (session signing) and `python-multipart` (uploads).
+- DataCo validation data at `data/processed/dataco/val.parquet` (without it the
+  UI falls back to clearly labelled synthetic demo data).
 - Node.js / npm.
 - Internet access for the Order map basemap tiles. The other pages work
   offline.
@@ -114,7 +120,7 @@ npm test
 npm run build
 ```
 
-## Streamlit backup (unchanged)
+## Streamlit backup
 
 Streamlit still runs independently on port 8501:
 

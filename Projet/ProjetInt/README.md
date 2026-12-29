@@ -1,10 +1,11 @@
 # Late-delivery risk viewer
 
-Streamlit app that ranks prepared orders by a **risk score**. The **Risk
-queue**, **Order detail**, and **Upload** pages score with the exported Olist
-approval-time pipeline in `models/approval`. The **Score order** page calls the
-secured FastAPI endpoint backed by the exported DataCo LightGBM pipeline.
-Access to the UI requires login.
+Streamlit and React UIs that rank prepared orders by a **risk score**. All
+scoring pages use the exported DataCo LightGBM pipeline in `models/dataco`:
+**Risk queue**, **Order detail**, and **Upload** score prepared DataCo item
+rows locally and average item probabilities per order, while **Score order**
+calls the secured FastAPI endpoint backed by the same model. Access to the UI
+requires login.
 
 ## Run
 
@@ -17,25 +18,26 @@ python -m pytest
 ```
 
 Open the local URL Streamlit prints. The app reads demo data from
-`data/processed/brazillian e-commerce/validation.parquet` plus
-`data/processed/brazillian e-commerce/data_dictionary.json`.
-It never uses the test split. If those files are missing or unreadable, the app
-clearly labels deterministic synthetic demo data instead.
+`data/processed/dataco/val.parquet`. It never uses the test split. If the file
+is missing or unreadable, the app clearly labels deterministic synthetic demo
+data instead.
 
 Pages:
 
-- **Risk queue** — approval-date and customer-state filters, adjustable risk
-  score threshold, flagged/matching counts, and a CSV download.
-- **Order detail** — one order's risk score and main input features (not
-  explanations of the score).
-- **Upload** — score a CSV or Parquet file containing `order_id` and all 148
-  prepared numeric features, with errors for missing or invalid columns.
+- **Risk queue** — order-date and customer-state filters, adjustable risk score
+  threshold (defaults to the model threshold `0.45`), flagged/matching counts,
+  and a CSV download.
+- **Order detail** — one order's averaged risk score and its item/order input
+  features (not explanations of the score).
+- **Upload** — score a CSV or Parquet file containing `order_id` (or `Order Id`)
+  and the 21 DataCo item features; item probabilities are averaged per order.
+  Missing or invalid columns are reported.
 - **Score order** — submit one order contract to the prediction API, which
   derives training features, scores each item, averages item probabilities, and
   compares the average with the validation-selected threshold.
 
-Actual outcomes (`is_late`), `order_status`, raw delivery dates, and review
-fields are never passed to the model. Prediction views show no outcome columns.
+Actual outcomes (`is_late` and other outcome fields) are never passed to the
+model. Prediction views show no outcome columns.
 
 ## Local RAG assistant (React UI)
 
@@ -66,8 +68,8 @@ session, and keeps everything server-side.
 ## Prediction API and Score order page
 
 The API exposes `POST /api/predictions` and requires
-`Authorization: Bearer $CONTRACT_API_KEY`. It does not persist requests. The
-Streamlit server calls the API; the API key is never sent to the browser.
+`Authorization: Bearer $CONTRACT_API_KEY`. It does not persist requests. The UI
+servers call the API; the API key is never sent to the browser.
 
 Create a local `.env` (ignored by Git) from `.env.example` and generate values:
 
@@ -130,10 +132,9 @@ dvc checkout
 
 ## Model artifact
 
-`app/model.py` loads `models/approval/pipeline.joblib` and its
-`input_columns.json`. Input is `order_id` plus the 148 prepared feature columns
-(`data_dictionary.json["feature_columns"]`). The one-hot categorical columns
-are decoded back to raw categoricals; the 10 newer history features not present
-in the prepared files are passed as NaN and filled by the pipeline's
-training-fitted imputer. Predictions keep the input index and return finite
+`app/model.py` loads `models/dataco/pipeline.joblib` and validates its metadata
+and feature list through `app/contract.py`. Batch pages score item rows using
+the 21 DataCo features (`models/dataco/features.json`) and average item
+probabilities per order; **Score order** derives those features from a
+single-order contract. Predictions keep the input index and return finite
 scores in `[0, 1]`.
