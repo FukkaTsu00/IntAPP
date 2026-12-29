@@ -34,10 +34,11 @@ from app.ui_services import (
     load_contract_schema,
     request_prediction,
 )
+from app.order_map import render_order_map_page
 from app.upload import MissingColumnsError, UploadError, score_uploaded_table
 
 PLACEHOLDER_BANNER = "PLACEHOLDER MODEL: scores are not real predictions"
-PAGES = ["Risk queue", "Order detail", "Upload", "Score order"]
+PAGES = ["Risk queue", "Order detail", "Upload", "Score order", "Order map"]
 _LOGIN_THROTTLE = LoginThrottle(max_failures=5, lockout_seconds=300)
 _LOGIN_KEY = "ui"
 
@@ -458,6 +459,9 @@ def main() -> None:
             st.rerun()
 
     page = st.sidebar.radio("Page", PAGES)
+    if page == "Order map":
+        render_order_map_page()
+        return
     if page == "Score order":
         _render_score_order(settings)
         return
